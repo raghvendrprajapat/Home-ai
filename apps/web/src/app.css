@@ -968,3 +968,37 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .viz-consent-card input[type=password] { display:block; width:100%; min-height:48px; margin-top:4px; padding:8px 10px; font-size:16px; border:1px solid #aebcb2; border-radius:8px; box-sizing:border-box; }
 .viz-ai-progress { display:block; width:100%; height:8px; margin-top:6px; accent-color:#34563f; }
 .privacy-link { display:inline-flex; align-items:center; min-height:48px; color:#2c5d8a; text-decoration:underline; }
+
+/* D93: start screen, section bar and Room Visualizer page. Same greens as the editor; every target is at least 48 px. */
+.start-page,.section-page{min-height:100dvh;background:#f4f5ef}
+.start-bar,.section-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:#fff;border-bottom:1px solid #e1e7de}
+.start-brand{display:flex;align-items:center;gap:10px;margin:0;font-size:20px;font-weight:700;color:#284c3b}
+.start-main{max-width:980px;margin:0 auto;padding:24px 16px 40px}
+.start-title{margin:8px 0 4px;font-size:26px;line-height:1.25}
+.start-hint{margin:0 0 20px;color:#5b6a62}
+.start-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.start-card{position:relative;display:flex;flex-direction:column;gap:12px;padding:20px;background:#fff;border:1px solid #dbe3dc;border-radius:16px;box-shadow:0 1px 2px rgba(40,62,52,.06)}
+.start-card:hover,.start-card:focus-within{border-color:#315b40;box-shadow:0 4px 14px rgba(40,62,52,.12)}
+.start-card-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:#e6efe8;color:#284c3b}
+.start-card h2{margin:0;font-size:22px}
+.start-lead{margin:0;font-size:16px}
+.start-steps{display:grid;gap:8px;margin:0;padding:0;list-style:none;counter-reset:step}
+.start-steps li{display:flex;align-items:flex-start;gap:10px;font-size:15px;counter-increment:step}
+.start-steps li::before{content:counter(step);display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:#e6efe8;color:#284c3b;font-size:13px;font-weight:600}
+.start-note{margin:0;font-size:13px;color:#5b6a62}
+.start-cta{margin-top:auto;width:100%;justify-content:center;font-size:16px;font-weight:600}
+.room-page .room-photo-panel .primary-button{width:100%;justify-content:center;font-size:16px}
+.start-cta::after{content:'';position:absolute;inset:0;border-radius:16px}
+.lang-toggle{display:flex;border:1px solid #dbe3dc;border-radius:999px;overflow:hidden;background:#fff}
+.lang-toggle button{min-width:48px;border:0;border-radius:0;padding:0 14px;background:#fff;color:#355343}
+.lang-toggle button[aria-pressed="true"]{background:#315b40;color:#fff}
+.section-bar h1{flex:1;margin:0;font-size:18px;text-align:center}
+.home-button{display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-color:#dbe3dc}
+.section-body{max-width:760px;margin:0 auto;padding:16px 16px 40px}
+.room-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 16px;padding:0;list-style:none;counter-reset:step}
+.room-steps li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#fff;border:1px solid #dbe3dc;border-radius:12px;font-size:14px;counter-increment:step}
+.room-steps li::before{content:counter(step);display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:#315b40;color:#fff;font-size:12px;font-weight:600}
+.room-page .room-photo-panel{padding:16px;background:#fff;border:1px solid #dbe3dc;border-radius:16px}
+@media(min-width:720px){.start-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.start-title{font-size:32px}.room-steps{grid-template-columns:repeat(4,minmax(0,1fr))}.section-bar h1{font-size:20px}}
+@media(max-width:400px){.home-button span{display:none}.section-bar{padding:8px 12px}.section-bar h1{font-size:16px}}
+.topbar .shell-nav .home-button{padding:0 10px}

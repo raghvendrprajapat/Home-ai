@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createBlankProject, createTemplateProject, parseProject, ProjectStore, recoveryCopy, serializeProject, TEMPLATE_IDS } from '@gharplan/core-model';
 import type { ProjectDoc, RoomType, TemplateId } from '@gharplan/core-model';
 import { recover, sameHead } from '@gharplan/persistence';
@@ -6,6 +6,8 @@ import type { ProjectMeta, Recovered } from '@gharplan/persistence';
 import { DiagnosticSettings } from '../diagnostics/Settings';
 import { PrivacyLink } from './PrivacyLink';
 import { App } from '../App';
+import { HomeFlowContext } from '../home/flow';
+import { Icon } from './Icon';
 import { message } from '../i18n/messages';
 import type { MessageArgs, MessageKey } from '../i18n/messages';
 import { createWorkspace, openWorkspace } from '../storage/workspace';
@@ -158,7 +160,14 @@ export function AppShell({ inspection, session, onSession }: { inspection: Start
       switchTo(opened); await opened.saving!.flush(); setModal(null);
     }
   });
-  const navigation = <nav className="shell-nav" aria-label={t('workspace')}><button onClick={() => ui.setScreen('projects')}>{t('projects')}</button><button onClick={() => ui.setScreen('settings')}>{t('settings')}</button>{session && screen !== 'editor' && <button onClick={() => ui.setScreen('editor')}>{t('backEditor')}</button>}</nav>;
+  // D93: under the start screen, Home saves the drawing first (the same check as switching projects), then returns to the start screen.
+  const flow = useContext(HomeFlowContext);
+  useEffect(() => {
+    if (!flow) return;
+    flow.guard.current = async () => { if (!await canLeave()) return false; current.current?.saving?.close(); return true; };
+    return () => { flow.guard.current = null; };
+  });
+  const navigation = <nav className="shell-nav" aria-label={t('workspace')}>{flow && <button className="home-button" aria-label={t('homeBackLabel')} onClick={() => flow.goHome()}><Icon name="home" /><span>{t('homeBack')}</span></button>}<button onClick={() => ui.setScreen('projects')}>{t('projects')}</button><button onClick={() => ui.setScreen('settings')}>{t('settings')}</button>{session && screen !== 'editor' && <button onClick={() => ui.setScreen('editor')}>{t('backEditor')}</button>}</nav>;
   const language = <label className="field-label">{t('language')}<select aria-label={t('language')} value={ui.locale} onChange={e => ui.setLocale(e.target.value as 'en' | 'hi')}><option value="en">{t('english')}</option><option value="hi">{t('hindi')}</option></select></label>;
   if (!ui.onboardingSeen) return <main className="workspace shell-page"><header className="app-header"><h1>GharPlan</h1>{language}</header><section className="welcome-card"><span className="brand-mark" aria-hidden="true">⌂</span><h2>{t('welcome')}</h2><p>{t('welcomeText')}</p><p>{t('welcomeTip')}</p><button className="primary-button" onClick={() => ui.dismissWelcome()}>{t('getStarted')}</button><button onClick={() => ui.dismissWelcome()}>{t('skipWelcome')}</button></section></main>;
   if (screen === 'editor' && session) return <><App key={session.store.getSnapshot().sessionId} session={session} navigation={navigation} onOpenDocument={openDocument} />{error && <p className="shell-alert" role="alert">{message(ui.locale, error)}</p>}</>;

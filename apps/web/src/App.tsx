@@ -19,7 +19,7 @@ import {CameraControls} from './editor/CameraControls';
 import {ThreeImageControls} from './export/ThreeImageControls';
 import type {ThreeControlsApi} from './render3d/types';
 import type {QualityChoice} from './render3d/quality';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useRef, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useState, useRef, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { parseProject, ProjectStore } from '@gharplan/core-model';
 import type { ProjectDoc } from '@gharplan/core-model';
@@ -45,6 +45,7 @@ import { areaDisplay, editError, message } from './i18n/messages';
 import type { MessageArgs, MessageKey } from './i18n/messages';
 import { useUi } from './ui/state';
 import { Icon } from './ui/Icon';
+import { HomeFlowContext } from './home/flow';
 import { useNarrow } from './ui/useNarrow';
 type ToolId='draw'|'openings'|'furniture'|'materials'|'photo'|'copilot'|'project';
 import './app.css';
@@ -141,7 +142,9 @@ export function App({ session, navigation, onOpenDocument }: { session?: Workspa
   const ghostItem=scopedPrecision?.result.ok?scopedPrecision.result.document.furniture.find(item=>item.id===ghostId):undefined;
   const ghostAdvisory=ghostItem&&scopedPrecision?.result.ok?advisories.check(scopedPrecision.result.document,ghostItem):undefined;
   const ghost:FurnitureGhost|undefined=ghostItem&&scopedPrecision?.result.ok&&ghostAdvisory?{tag:placement&&scopedPrecision.owner==='furniture'?placement.intent.tag:store.asyncTag(),item:ghostItem,warning:ghostAdvisory.overlap,advisory:ghostAdvisory}:undefined;
-  const tools:readonly {id:ToolId;label:string}[]=[{id:'draw',label:t('toolDraw')},{id:'openings',label:t('toolOpenings')},{id:'furniture',label:t('toolFurniture')},{id:'materials',label:t('toolMaterials')},{id:'photo',label:t('toolPhoto')},{id:'copilot',label:t('toolCopilot')},{id:'project',label:t('toolProject')}];
+  const homeFlow=useContext(HomeFlowContext),allTools:readonly {id:ToolId;label:string}[]=[{id:'draw',label:t('toolDraw')},{id:'openings',label:t('toolOpenings')},{id:'furniture',label:t('toolFurniture')},{id:'materials',label:t('toolMaterials')},{id:'photo',label:t('toolPhoto')},{id:'copilot',label:t('toolCopilot')},{id:'project',label:t('toolProject')}];
+  // D93: under the start screen the Room Visualizer is its own section, so the planner no longer carries a Room photo tool.
+  const tools=homeFlow?allTools.filter(x=>x.id!=='photo'):allTools;
   // Escape inside a panel first cancels an unfinished preview or drawing (the editors listen on window); only Escape with
   // nothing pending closes the panel.
   const hasDraft=()=>!!precision||!!placement||drawing.getSnapshot().mode!=='select'||!!drawing.getSnapshot().anchor;
@@ -198,7 +201,7 @@ export function App({ session, navigation, onOpenDocument }: { session?: Workspa
           <FurnitureControls onEditStart={startFurnitureEdit} advisories={advisories} cancelToken={furnitureCancel} onPreview={furnitureEditPreview} store={store} selected={selectedFurniture} onSelect={id=>selectEntities(id?[{kind:'furniture',id}]:[])} locale={ui.locale} onMessage={setMessage}/></>)}
         {panel('materials',<SurfaceControls store={store} locale={ui.locale} view={view} picked={activePick} onSelect={choosePick} onEditStart={()=>{drawing.setMode('select');cancelPrecision();}} onMessage={setMessage}/>)}
         {/* D85: the Room photo visualizer gets no store, so it cannot change the drawing. */}
-        {panel('photo',<RoomPhotoPanel locale={ui.locale}/>)}
+        {!homeFlow&&panel('photo',<RoomPhotoPanel locale={ui.locale}/>)}
         {panel('copilot',<><CopilotPanel store={store} locale={ui.locale} selectedRoomId={activePick?.kind==='room'?activePick.id:undefined} provider={standInCopilot} ai={standInAi} catalog={signal=>assetSource.catalog(signal)} onOpenDocument={onOpenDocument?document=>onOpenDocument(document,false):undefined}/>
           <AiFurniturePanel store={store} locale={ui.locale} selectedRoomId={activePick?.kind==='room'?activePick.id:undefined} provider={standInAi} catalog={signal=>assetSource.catalog(signal)} onPlace={(asset,centre)=>{drawing.setMode('select');cancelPrecision();setTool('furniture');try{setPlacement({intent:beginPlacement(store,asset,centre),name_en:asset.name_en,name_hi:asset.name_hi});}catch{setMessage(t('furnitureValuesInvalid'));}}}/>
           <PhotoPlanPanel locale={ui.locale} provider={standInAi} units={snapshot.document.units} onUnderlay={setUnderlay} onOpen={document=>onOpenDocument?.(document,false)}/></>)}
