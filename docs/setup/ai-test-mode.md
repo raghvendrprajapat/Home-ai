@@ -64,11 +64,18 @@ password manager. **Keep it to yourself** (do not send it to anyone). If you thi
 
 1. In Vercel open **Deployments**, click the three dots on the newest one → **Redeploy**. (Settings are used only by
    a new deployment.)
-2. Quick check that the AI server part is running: on your phone or computer open
-   `https://<your address>/api/room-ai/edit` (for example `https://gharplan.vercel.app/api/room-ai/edit`).
-   - You should see a short text: `{"ok":false,"code":"INVALID_REQUEST"}`. That is correct (a browser visit is not an
-     AI request).
+2. Check your settings: on your phone or computer open
+   `https://<your address>/api/room-ai/status` (for example `https://gharplan.vercel.app/api/room-ai/status`).
+   - It lists, in plain words, which settings this deployment has: `openaiKey`, `falKey` and `accessCode` are each
+     `found` or `MISSING`, and `deployment` says `production` or `preview`. It never shows a key or the code.
+   - `canMakeAiPreview` needs `openaiKey` and `accessCode`; `canTapToSelect` needs `falKey` and `accessCode`.
+     When something is `MISSING`, the `todo` lines say what to add. A `preview` deployment only sees variables that
+     have **Preview** ticked, so tick Preview too or use the production address.
    - If you see a Vercel error page (404 or "FUNCTION_INVOCATION_FAILED"), tell Claude what you saw (no keys needed).
+   - This page cannot tell whether OpenAI or fal accept your key (a wrong key or no credit). Only a real AI preview
+     shows that; the app then says "AI is not set up on the server yet" even though the page says `found`.
+   - (Opening `/api/room-ai/edit` in a browser only shows `INVALID_REQUEST`; that proves the server runs but says
+     nothing about your keys, so use the status page.)
 
 ## 6. Test on a phone (web)
 
