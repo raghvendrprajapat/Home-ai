@@ -20,7 +20,7 @@ afterEach(()=>{cleanup();localStorage.clear();});
 const prepare=vi.fn<(file:File,limits:{maxBytes:number;minShort:number})=>Promise<Pixels>>(async()=>photo),preview=vi.fn(async()=>new Blob(['p'],{type:'image/jpeg'}));
 const thumb=vi.fn(async()=>new Blob(['t'],{type:'image/jpeg'})),decode=vi.fn(async()=>photo);
 const io={prepare,preview,thumb,decode};
-const fakeAi=(impl?:RedesignAi['design'])=>({design:vi.fn(impl??(async()=>new Blob(['r'],{type:'image/jpeg'})))});
+const fakeAi=(impl?:RedesignAi['design'],editImpl?:RedesignAi['edit'])=>({design:vi.fn(impl??(async()=>new Blob(['r'],{type:'image/jpeg'}))),edit:vi.fn(editImpl??(async()=>new Blob(['e'],{type:'image/jpeg'})))});
 const pickPhoto=async()=>{
  await act(async()=>{fireEvent.change(screen.getByTestId('design-file'),{target:{files:[new File([new Uint8Array(8)],'room.jpg',{type:'image/jpeg'})]}});});
  await screen.findByRole('img',{name:'Your photo'});
@@ -112,7 +112,7 @@ it('first use: photo needed, then the private code, then the redesign consent; o
  fireEvent.change(screen.getByLabelText('Private AI code'),{target:{value:'owner-code-2026'}});
  fireEvent.click(screen.getByRole('button',{name:'Use this code'}));
  const consent=screen.getByTestId('ai-consent');
- expect(consent.textContent).toContain('To make a design, GharPlan sends your photo, the choices you picked and any extra words you typed to OpenAI.');
+ expect(consent.textContent).toContain('To make a design or an edit, GharPlan sends the picture, the area you marked, the choices you picked and any extra words you typed to OpenAI.');
  expect(ai.design).not.toHaveBeenCalled();
  await act(async()=>{fireEvent.click(within(consent).getByRole('button',{name:'I agree, continue'}));});
  expect(ai.design).toHaveBeenCalledTimes(1);

@@ -94,7 +94,7 @@ password manager. **Keep it to yourself** (do not send it to anyone). If you thi
 10. Check the cost after the first previews: OpenAI → **Usage**; fal → **Usage/Billing**. Tell Claude roughly what one
     preview cost, so the plan for customer credits uses real numbers.
 
-### 6b. Try AI Redesign (D95/D96, the third card on the start screen)
+### 6b. Try AI Redesign (D95–D98, the third card on the start screen)
 
 AI Redesign uses the same settings (`OPENAI_API_KEY`, `AI_ACCESS_CODE`, `VITE_ROOM_AI_TEST_MODE=1`); nothing new to add
 in Vercel. The status page shows `"canRedesign": true` when they are found.
@@ -113,7 +113,12 @@ in Vercel. The status page shows `"canRedesign": true` when they are found.
    Every picture is kept on this phone under **My designs** (up to 10 designs, 500 versions each), also after closing
    the app. There you can search, rename, copy, star and delete (with 10 seconds to Undo). **Save image** downloads
    the version shown.
-7. Each tap of **Make design** is ONE OpenAI image call, paid from your OpenAI account. Check OpenAI → **Usage** after
+7. **Edit this version** (under the result) changes one version. Pick a tool: **Replace**, **Add**, **Remove** or
+   **Recolour** need you to mark the area first: choose **Box** and drag over it, or **Brush** and paint with one
+   finger (**Erase**, **Undo step**, **Clear** and **Invert** help). The page shows how much is marked. **Declutter**,
+   **Furnish** and **Lighting** work on the whole picture; **Refine** takes your own words. Tap **Apply edit**: the
+   result appears as a new version under the one you edited, and only the marked part changes.
+8. Each tap of **Make design**, **Run again** or **Apply edit** is ONE OpenAI image call, paid from your OpenAI account. Check OpenAI → **Usage** after
    the first few and tell Claude roughly what one cost.
 
 ## 7. Android app (only when you want AI in the Android test app)

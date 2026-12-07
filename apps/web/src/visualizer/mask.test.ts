@@ -31,6 +31,17 @@ describe('D85 mask raster',()=>{
  });
 });
 
+describe('D98 invert',()=>{
+ it('swaps chosen and not chosen (v → 255 − v), twice gives the same mask, and is one undoable step',()=>{
+  const hist=new MaskHistory(4,1);hist.load(Uint8Array.from([0,255,128,10]),null);
+  expect(hist.apply({kind:'invert'})).toEqual({x0:0,y0:0,x1:4,y1:1});
+  expect([...hist.mask]).toEqual([255,0,127,245]);
+  hist.apply({kind:'invert'});expect([...hist.mask]).toEqual([0,255,128,10]);
+  hist.undo();expect([...hist.mask]).toEqual([255,0,127,245]);hist.undo();expect([...hist.mask]).toEqual([0,255,128,10]);
+  fc.assert(fc.property(fc.uint8Array({minLength:1,maxLength:64}),bytes=>{const m=Uint8Array.from(bytes);rasterize(m,m.length,1,{kind:'invert'});rasterize(m,m.length,1,{kind:'invert'});return m.every((v,i)=>v===bytes[i]);}));
+ });
+});
+
 describe('D85 mask history',()=>{
  const w=30,h=20,dot:MaskOp={kind:'brush',radius:3,points:[[5,5]]},quad:MaskOp={kind:'quad',quad:[[10,2],[25,2],[25,15],[10,15]]};
  it('Undo and Redo walk back and forth; the plane is the newest quad since the last Clear',()=>{

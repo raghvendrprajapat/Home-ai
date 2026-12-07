@@ -1,5 +1,5 @@
 import type {DesignMode} from './catalogue';
-import type {DesignChoice} from './redesign-client';
+import type {DesignChoice,EditRequest} from './redesign-client';
 
 /**
  * D97 AI Redesign projects kept on this device (MASTER §3.3 Run again, §3.4 version tree, §3.5 projects), without an
@@ -9,7 +9,7 @@ import type {DesignChoice} from './redesign-client';
  * from drawings and Room photo sessions. Nothing here leaves the device.
  */
 export const DB_NAME='gharplan-redesign',MAX_PROJECTS=10,MAX_PROJECT_VERSIONS=500,UNDO_MS=10_000,MAX_NAME=80;
-export type VersionAction='photo'|'design';
+export type VersionAction='photo'|'design'|'edit';
 export interface StoredImage {readonly id:string;readonly jpeg:Uint8Array;readonly width:number;readonly height:number}
 export interface DesignProject {
  readonly id:string;readonly name:string;readonly mode:DesignMode;readonly space:string;
@@ -28,8 +28,10 @@ export interface DesignVersion {
  /** null only for the photo (the root). */
  readonly parentId:string|null;
  readonly number:number;readonly action:VersionAction;
- /** The choices that made it (designs only), so Run again can repeat them. */
+ /** The choices that made it (for an edit: those of the design it came from), so Run again can repeat them. */
  readonly choice:DesignChoice|null;
+ /** D98 edits only: the tool and its options, and the marked area (encodeMask runs) when the tool used one. */
+ readonly edit?:EditRequest|null;readonly mask?:Uint8Array|null;
  readonly imageId:string;readonly thumbId:string;readonly createdAt:number;readonly favourite:boolean;
 }
 export type StoreProblem='quota'|'failed'|'damaged'|'missing'|'projects'|'versions'|'name'|'root';
@@ -62,7 +64,9 @@ export function isDesignProject(v:unknown):v is DesignProject{
 export function isDesignVersion(v:unknown):v is DesignVersion{
  if(!v||typeof v!=='object')return false;const s=v as Record<string,unknown>;
  return typeof s.id==='string'&&typeof s.projectId==='string'&&(s.parentId===null||typeof s.parentId==='string')&&isCount(s.number)
-  &&(s.action==='photo'&&s.parentId===null&&s.choice===null||s.action==='design'&&s.parentId!==null&&!!s.choice&&typeof s.choice==='object')
+  &&(s.action==='photo'&&s.parentId===null&&s.choice===null||s.action==='design'&&s.parentId!==null&&!!s.choice&&typeof s.choice==='object'
+   ||s.action==='edit'&&s.parentId!==null&&(s.choice===null||typeof s.choice==='object')&&!!s.edit&&typeof s.edit==='object'&&typeof (s.edit as {action?:unknown}).action==='string')
+  &&(s.mask===undefined||s.mask===null||s.mask instanceof Uint8Array)
   &&typeof s.imageId==='string'&&typeof s.thumbId==='string'&&isTime(s.createdAt)&&typeof s.favourite==='boolean';
 }
 export function isStoredImage(v:unknown):v is StoredImage{
@@ -184,14 +188,16 @@ export class DesignProjects {
   return gone.length;
  }
  /** A new version under `parentId` (MASTER: designs from the photo, Run again as a sibling, edits as a child). */
- async addVersion(projectId:string,parentId:string,choice:DesignChoice,image:NewImage,thumb:NewImage):Promise<{project:DesignProject;version:DesignVersion}>{
+ async addVersion(projectId:string,parentId:string,choice:DesignChoice|null,image:NewImage,thumb:NewImage,edit?:{readonly request:EditRequest;readonly mask:Uint8Array|null}):Promise<{project:DesignProject;version:DesignVersion}>{
+  if(!edit&&!choice)throw new DesignStoreError('damaged');
   const {project,versions}=await this.project(projectId);
   if(!versions.some(v=>v.id===parentId))throw new DesignStoreError('missing');
   if(versions.length>=this.maxVersions)throw new DesignStoreError('versions');
   const at=Math.max(this.now(),project.updatedAt),full=this.image(image),small=this.image(thumb);
-  const version:DesignVersion={id:this.newId(),projectId,parentId,number:project.nextNumber,action:'design',choice,imageId:full.id,thumbId:small.id,createdAt:at,favourite:false};
+  const version:DesignVersion={id:this.newId(),projectId,parentId,number:project.nextNumber,action:edit?'edit':'design',choice,imageId:full.id,thumbId:small.id,createdAt:at,favourite:false,
+   ...edit?{edit:edit.request,mask:edit.mask}:{}};
   // The card shows what the newest design was made as.
-  const next:DesignProject={...project,mode:choice.mode,space:choice.space,updatedAt:at,coverId:small.id,versions:versions.length+1,nextNumber:project.nextNumber+1};
+  const next:DesignProject={...project,...choice&&!edit?{mode:choice.mode,space:choice.space}:{},updatedAt:at,coverId:small.id,versions:versions.length+1,nextNumber:project.nextNumber+1};
   await this.write({projects:[next],versions:[version],images:[full,small]});
   return {project:next,version};
  }
