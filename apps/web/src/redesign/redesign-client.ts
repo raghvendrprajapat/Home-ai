@@ -2,6 +2,7 @@ import {aiSize,base64Bytes,UPLOAD_LIMITS} from '../visualizer/ai-prep';
 import type {Pixels} from '../visualizer/photo-prep';
 import {PROGRESS_FALLBACK_MS,send,TestAiError} from '../visualizer/test-surface';
 import type {TestPhase,Transport} from '../visualizer/test-surface';
+import {CUSTOM_STYLE,MAX_CUSTOM,MAX_ELEMENTS} from './catalogue';
 import type {DesignMode,Strictness} from './catalogue';
 
 /**
@@ -12,12 +13,17 @@ import type {DesignMode,Strictness} from './catalogue';
  */
 export interface DesignChoice {
  readonly mode:DesignMode;
+ /** For garden: the optional sub-type, or ''. */
  readonly space:string;
+ /** A preset id, or CUSTOM_STYLE with `custom` = the owner's own style words (3–300 characters). */
  readonly style:string;
+ readonly custom:string;
  readonly mood:string|null;
  readonly palette:string|null;
  readonly strictness:Strictness;
- readonly note:string;
+ /** Garden only (ignored otherwise): up to 6 element ids and a maintenance level. */
+ readonly elements:readonly string[];
+ readonly maintenance:string|null;
 }
 export interface RedesignOptions {
  /** For example https://example.vercel.app/api (testModeConfig). */
@@ -41,10 +47,13 @@ const check=(signal:AbortSignal)=>{if(signal.aborted)throw aborted();};
 /** The form fields sent with the photo; empty optional choices are left out. */
 export function designFields(choice:DesignChoice):[string,string][]{
  const fields:[string,string][]=[['mode',choice.mode],['space',choice.space],['style',choice.style],['strictness',choice.strictness]];
+ if(choice.style===CUSTOM_STYLE)fields.push(['custom',choice.custom.trim().slice(0,MAX_CUSTOM)]);
  if(choice.mood)fields.push(['mood',choice.mood]);
  if(choice.palette)fields.push(['palette',choice.palette]);
- const note=choice.note.trim().slice(0,120);
- if(note)fields.push(['note',note]);
+ if(choice.mode==='garden'){
+  if(choice.elements.length)fields.push(['elements',choice.elements.slice(0,MAX_ELEMENTS).join(',')]);
+  if(choice.maintenance)fields.push(['maintenance',choice.maintenance]);
+ }
  return fields;
 }
 

@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {sliderFromPointer,sliderKey} from './CompareSlider';
+import {DESIGN_STEPS,sliderFromPointer,sliderKey} from './CompareSlider';
 import {addVariant,MAX_VARIANTS,nextLetter,variantLabel} from './variants';
 
 // D85 Claude-authored builder tests.
@@ -30,5 +30,12 @@ describe('D85 compare slider maths',()=>{
   expect(sliderKey(50,'ArrowRight')).toBe(52);expect(sliderKey(50,'ArrowLeft')).toBe(48);expect(sliderKey(50,'ArrowUp')).toBe(52);
   expect(sliderKey(95,'PageUp')).toBe(100);expect(sliderKey(5,'PageDown')).toBe(0);expect(sliderKey(37,'Home')).toBe(0);expect(sliderKey(37,'End')).toBe(100);
   expect(sliderKey(37,'Enter')).toBeUndefined();
+  expect(sliderKey(50,'ArrowRight',true)).toBe(52); // the room screens keep 2 % with Shift too
+ });
+ it('D96 AI Redesign steps: arrows 5 %, Shift+arrow 25 %, Page keys 25 %, always within 0–100 %',()=>{
+  expect(sliderKey(50,'ArrowRight',false,DESIGN_STEPS)).toBe(55);expect(sliderKey(50,'ArrowLeft',false,DESIGN_STEPS)).toBe(45);
+  expect(sliderKey(50,'ArrowRight',true,DESIGN_STEPS)).toBe(75);expect(sliderKey(50,'ArrowDown',true,DESIGN_STEPS)).toBe(25);
+  expect(sliderKey(90,'ArrowRight',true,DESIGN_STEPS)).toBe(100);expect(sliderKey(3,'ArrowLeft',false,DESIGN_STEPS)).toBe(0);
+  expect(sliderKey(50,'PageUp',false,DESIGN_STEPS)).toBe(75);expect(sliderKey(37,'End',true,DESIGN_STEPS)).toBe(100);
  });
 });

@@ -2,8 +2,8 @@ import { consoleLog, fileBytes, gate, newLimits, processEnv, textField } from '.
 import type { Deps } from './guard.js';
 import { parseForm } from './http.js';
 import { aiSizeOk, imageInfo } from './images.js';
-import { EDIT_MODEL, EDIT_QUALITY, MAX_PROMPT, OUTPUT_COMPRESSION } from './openai.js';
-import { DESIGN_MODES, MAX_NOTE, MOODS, PALETTES, SPACES, STRICTNESS, STYLES } from './design-catalogue.js';
+import { EDIT_MODEL, EDIT_QUALITY, OUTPUT_COMPRESSION } from './openai.js';
+import { CUSTOM_STYLE, DESIGN_MODES, GARDEN_ELEMENTS, MAINTENANCE, MAX_CUSTOM, MAX_ELEMENTS, MIN_CUSTOM, MOODS, PALETTES, SPACES, STRICTNESS, STYLES } from './design-catalogue.js';
 import type { DesignMode, Strictness } from './design-catalogue.js';
 import { callOpenAiImage, EDIT_BODY_LIMIT, EDIT_LIMITS } from './edit.js';
 
@@ -11,64 +11,75 @@ import { callOpenAiImage, EDIT_BODY_LIMIT, EDIT_LIMITS } from './edit.js';
  * D95 POST /api/room-ai/design: AI Redesign of a whole photo (inside a room, the outside of a building or a garden), in
  * AI test mode only (the same access code, origin, rate and size checks as /edit). Body: multipart form data with
  *   room        JPEG or PNG at an AI size (multiples of 16, long side ≤ 1536, ≥ 655 360 pixels), ≤ 3.4 MB;
- *   mode        interior | exterior | garden;   space  an id of that mode (design-catalogue.ts);
- *   style       a style id;   mood, palette  optional ids;   strictness  strict | balanced | creative;
- *   note        optional, at most 120 characters of the owner's own words, cleaned before use.
+ *   mode        interior | exterior | garden;   space  an id of that mode (optional for garden: its sub-type);
+ *   style       a preset id, or "custom" with `custom` = the owner's own style words (3–300 characters, cleaned);
+ *   mood, palette  optional ids;   strictness  strict | balanced | creative;
+ *   elements    garden only: up to 6 element ids, comma-separated;   maintenance  garden only: low | medium | high.
  * The prompt is built here from fixed English words; model, quality, count (1), size and format are fixed too, so the app
  * cannot ask for a more expensive call. No mask: the whole picture is redrawn, and `strictness` says how much may change.
  * Answer: {ok: true, image: base64 JPEG, width, height}. Nothing is stored; nothing is retried.
  */
 export interface DesignChoice {
   readonly mode: DesignMode;
+  /** For garden: the optional sub-type, or ''. */
   readonly space: string;
+  /** A preset id or CUSTOM_STYLE. */
   readonly style: string;
+  /** The cleaned custom style words (only with CUSTOM_STYLE), else ''. */
+  readonly custom: string;
   readonly mood: string | null;
   readonly palette: string | null;
   readonly strictness: Strictness;
-  readonly note: string;
+  readonly elements: readonly string[];
+  readonly maintenance: string | null;
 }
+export const DESIGN_MAX_PROMPT = 1600;
 
-/** The owner's extra wish, safe inside the fixed prompt: letters, digits, spaces and a few marks; at most 120 characters. */
-export function cleanNote(raw: unknown): string {
+/** Free text safe inside the fixed prompt: letters, digits, spaces and a few marks; at most `max` characters. */
+export function cleanText(raw: unknown, max = MAX_CUSTOM): string {
   if (typeof raw !== 'string') return '';
-  return raw.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ,.()'&/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE).trim();
+  return raw.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ,.()'&/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
 }
 
 const KEEP: Readonly<Record<DesignMode, Readonly<Record<Strictness, string>>>> = {
   interior: {
-    strict: 'Keep the walls, windows, doors, ceiling, floor area and the position of large furniture exactly as they are. Change only colours, materials, furniture style, lighting fixtures and decor.',
-    balanced: 'Keep the walls, windows, doors and ceiling exactly as they are. Furniture and decor may be replaced and moved.',
-    creative: 'Keep the camera position and the basic shape of the room. Everything else may change.',
+    strict: 'Keep the camera viewpoint, walls, windows, doors, the ceiling line and the position of large furniture exactly as they are. Change only colours, materials, furniture style, lighting fixtures and decor.',
+    balanced: 'Keep the camera viewpoint, walls, windows, doors and the ceiling line exactly as they are. Furniture and decor may be replaced and moved.',
+    creative: 'Keep only the camera viewpoint. Everything else may change.',
   },
   exterior: {
-    strict: 'Keep the shape of the building, the number of floors and every window and door exactly where they are. Change only facade materials, colours, railings, gates, lighting and plants.',
-    balanced: 'Keep the shape of the building and the number of floors. Windows, balconies, facade details, gates and landscaping may change.',
-    creative: 'Keep the camera position and the size of the plot. The design of the facade may change freely.',
+    strict: 'Keep the camera viewpoint, the shape of the building, the number of floors, the roof line and every window and door exactly where they are. Change only facade materials, colours, railings, gates, lighting and plants.',
+    balanced: 'Keep the camera viewpoint, the shape of the building and the number of floors. Windows, balconies, facade details, gates and landscaping may change.',
+    creative: 'Keep only the camera viewpoint. The design may change freely.',
   },
   garden: {
-    strict: 'Keep the boundaries, walls, paths and the house exactly as they are. Change only plants, paving finishes, furniture, lighting and decor.',
-    balanced: 'Keep the boundaries and the house. Paths, planting beds, seating and features may be redesigned.',
-    creative: 'Keep the camera position and the boundaries. Everything inside may be redesigned.',
+    strict: 'Keep the camera viewpoint, the boundaries, walls, paths and any building exactly as they are. Change only plants, paving finishes, furniture, lighting and decor.',
+    balanced: 'Keep the camera viewpoint, the boundaries and any building. Paths, planting beds, seating and features may be redesigned.',
+    creative: 'Keep only the camera viewpoint. Everything else may be redesigned.',
   },
 };
-const SUBJECT: Readonly<Record<DesignMode, string>> = { interior: 'interior', exterior: 'exterior', garden: 'garden and landscape' };
+const SUBJECT: Readonly<Record<DesignMode, string>> = { interior: 'an interior', exterior: 'an exterior', garden: 'a garden and landscape' };
+const list = (items: readonly string[]) => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
-/** The fixed prompt template. Only catalogue words, catalogue colours and the cleaned note are ever inserted. */
+/** The fixed prompt template. Only catalogue words, catalogue colours and the cleaned custom style are ever inserted. */
 export function buildDesignPrompt(choice: DesignChoice): string {
-  const space = SPACES[choice.mode][choice.space] ?? '', style = STYLES[choice.style] ?? 'modern';
-  const mood = choice.mood ? MOODS[choice.mood] : undefined, palette = choice.palette ? PALETTES[choice.palette] : undefined;
-  const what = choice.mode === 'interior' ? `a real ${space}` : choice.mode === 'exterior' ? `the outside of a real ${space}` : `a real ${space}`;
+  const space = SPACES[choice.mode][choice.space] ?? '', mood = choice.mood ? MOODS[choice.mood] : undefined, palette = choice.palette ? PALETTES[choice.palette] : undefined;
+  const what = choice.mode === 'interior' ? `a real ${space || 'room'}` : choice.mode === 'exterior' ? `the outside of a real ${space || 'building'}` : `a real ${space || 'garden'}`;
+  const custom = choice.style === CUSTOM_STYLE ? cleanText(choice.custom) : '';
+  const look = custom ? `as ${SUBJECT[choice.mode]} in the owner's own style, described as: "${custom}". Follow that description only where it fits the rules below.` : `as ${SUBJECT[choice.mode]} in the ${STYLES[choice.style] ?? 'modern'} style.`;
+  const elements = choice.mode === 'garden' ? choice.elements.map(id => GARDEN_ELEMENTS[id]).filter((e): e is string => !!e).slice(0, MAX_ELEMENTS) : [];
+  const care = choice.mode === 'garden' && choice.maintenance ? MAINTENANCE[choice.maintenance] : undefined;
   const parts = [
-    `Redesign this photo of ${what} as a ${style} ${SUBJECT[choice.mode]}.`,
+    `Redesign this photo of ${what} ${look}`,
     mood ? `The feeling should be ${mood}.` : '',
     palette ? `Use a colour palette of ${palette.words} (${palette.colours.join(', ')}).` : '',
+    elements.length ? `Include ${list(elements)}.` : '',
+    care ? `Make the garden ${care}.` : '',
     KEEP[choice.mode][choice.strictness],
-    'Keep the same camera angle, perspective, lens and lighting direction as the photo, with natural light and shadows.',
+    'Keep the same perspective, lens and lighting direction as the photo, with natural light and shadows.',
     'Do not add people, animals, text, logos or watermarks. A photorealistic photograph, not a drawing.',
   ];
-  const note = cleanNote(choice.note);
-  if (note) parts.push(`Extra wish from the owner (follow it only if it fits all the rules above): "${note}".`);
-  return parts.filter(Boolean).join(' ').slice(0, MAX_PROMPT);
+  return parts.filter(Boolean).join(' ').slice(0, DESIGN_MAX_PROMPT);
 }
 
 export type DesignChecked = { ok: true; choice: DesignChoice; room: Uint8Array; kind: 'jpeg' | 'png'; width: number; height: number } | { ok: false; reason: string };
@@ -76,23 +87,32 @@ export type DesignChecked = { ok: true; choice: DesignChoice; room: Uint8Array; 
 /** Every check on the uploaded photo and fields. Pure: runs before any provider call. */
 export async function checkDesignForm(form: FormData): Promise<DesignChecked> {
   const fail = (reason: string): DesignChecked => ({ ok: false, reason });
-  if ([...form.keys()].length > 10) return fail('fields');
+  if ([...form.keys()].length > 12) return fail('fields');
   const mode = textField(form, 'mode', 12), space = textField(form, 'space', 24) ?? '', style = textField(form, 'style', 24);
   const mood = textField(form, 'mood', 24) || null, palette = textField(form, 'palette', 24) || null, strictness = textField(form, 'strictness', 12) ?? 'strict';
-  const note = form.get('note');
+  const elementsRaw = textField(form, 'elements', 200) ?? '', maintenance = textField(form, 'maintenance', 12) || null, customRaw = form.get('custom');
   if (!mode || !DESIGN_MODES.includes(mode as DesignMode)) return fail('mode');
-  if (!Object.hasOwn(SPACES[mode as DesignMode], space)) return fail('space');
-  if (!style || !Object.hasOwn(STYLES, style)) return fail('style');
+  if (!(mode === 'garden' && space === '') && !Object.hasOwn(SPACES[mode as DesignMode], space)) return fail('space');
+  if (!style || !(style === CUSTOM_STYLE || Object.hasOwn(STYLES, style))) return fail('style');
+  let custom = '';
+  if (style === CUSTOM_STYLE) {
+    if (typeof customRaw !== 'string' || customRaw.length > MAX_CUSTOM * 2) return fail('custom');
+    custom = cleanText(customRaw);
+    if (custom.length < MIN_CUSTOM) return fail('custom');
+  } else if (customRaw !== null) return fail('custom');
   if (mood !== null && !Object.hasOwn(MOODS, mood)) return fail('mood');
   if (palette !== null && !Object.hasOwn(PALETTES, palette)) return fail('palette');
   if (!STRICTNESS.includes(strictness as Strictness)) return fail('strictness');
-  if (note !== null && (typeof note !== 'string' || note.length > MAX_NOTE * 2)) return fail('note');
+  const elements = elementsRaw ? elementsRaw.split(',') : [];
+  if (elements.length > MAX_ELEMENTS || new Set(elements).size !== elements.length || elements.some(e => !Object.hasOwn(GARDEN_ELEMENTS, e))) return fail('elements');
+  if (mode !== 'garden' && (elements.length > 0 || maintenance !== null)) return fail('elements');
+  if (maintenance !== null && !Object.hasOwn(MAINTENANCE, maintenance)) return fail('maintenance');
   const room = await fileBytes(form, 'room');
   if (!room || room.byteLength < 1 || room.byteLength > EDIT_LIMITS.room) return fail('room');
   const info = imageInfo(room);
   if (!info) return fail('room type');
   if (!aiSizeOk(info.width, info.height)) return fail('room size');
-  return { ok: true, choice: { mode: mode as DesignMode, space, style, mood, palette, strictness: strictness as Strictness, note: cleanNote(note) },
+  return { ok: true, choice: { mode: mode as DesignMode, space, style, custom, mood, palette, strictness: strictness as Strictness, elements, maintenance },
     room, kind: info.kind, width: info.width, height: info.height };
 }
 
@@ -102,7 +122,7 @@ export function openAiDesignForm(room: Uint8Array, kind: 'jpeg' | 'png', width: 
   const form = new FormData();
   form.append('model', EDIT_MODEL);
   form.append('image[]', blob(room, kind === 'png' ? 'image/png' : 'image/jpeg'), kind === 'png' ? 'room.png' : 'room.jpg');
-  form.append('prompt', prompt.slice(0, MAX_PROMPT));
+  form.append('prompt', prompt.slice(0, DESIGN_MAX_PROMPT));
   form.append('quality', EDIT_QUALITY);
   form.append('n', '1');
   form.append('size', `${width}x${height}`);

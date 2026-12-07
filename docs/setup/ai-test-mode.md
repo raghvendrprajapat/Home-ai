@@ -94,17 +94,20 @@ password manager. **Keep it to yourself** (do not send it to anyone). If you thi
 10. Check the cost after the first previews: OpenAI → **Usage**; fal → **Usage/Billing**. Tell Claude roughly what one
     preview cost, so the plan for customer credits uses real numbers.
 
-### 6b. Try AI Redesign (D95, the third card on the start screen)
+### 6b. Try AI Redesign (D95/D96, the third card on the start screen)
 
 AI Redesign uses the same settings (`OPENAI_API_KEY`, `AI_ACCESS_CODE`, `VITE_ROOM_AI_TEST_MODE=1`); nothing new to add
 in Vercel. The status page shows `"canRedesign": true` when they are found.
 
 1. On the start screen tap **Open AI Redesign**.
-2. **Choose photo** (a room, the front of a house, or a garden/terrace).
-3. Pick what it is (Inside a room / Outside of a building / Garden or terrace), the type, a **Style**, and if you like a
-   mood, colours and "How much should change?". You may type a short extra wish (up to 120 letters).
+2. **Choose photo** (a room, the front of a house, or a garden). JPG, PNG, WebP or HEIC, up to 25 MB, and not tiny
+   (the short side must be at least 512 pixels). iPhone HEIC photos may not open in Chrome; then share them as JPG.
+3. Pick what it is (Inside a room / Outside of a building / Garden or outdoor space) and the type. For a garden you can
+   also tick up to 6 things to include and a care level. Pick a **Style** (or **My own style** and write 3–300
+   letters), and if you like a mood, colours and "How much should change?".
 4. Tap **Make design**. The first time it asks for your private AI code and shows the "Before you use AI" box.
-5. Wait (up to about 2 minutes). The result shows **Before / After**: drag the circle to compare.
+5. Wait (up to about 2 minutes). The result shows **Before / After**: drag the circle to compare, or pick **Side by
+   side**, or tap **Full screen** (Close or the Back/Escape key leaves it).
 6. **Make another version** makes one more paid picture with your current choices; up to 6 versions stay while the
    screen is open. **Save image** downloads the one shown.
 7. Each tap of **Make design** is ONE OpenAI image call, paid from your OpenAI account. Check OpenAI → **Usage** after
