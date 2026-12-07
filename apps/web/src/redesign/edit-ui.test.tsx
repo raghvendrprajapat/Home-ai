@@ -23,12 +23,13 @@ beforeEach(()=>{
  localStorage.setItem('gharplan.roomAi.testCode','owner-code-2026');localStorage.setItem('gharplan.roomAi.testConsent.v1','2026-12-07T00:00:00.000Z');
 });
 afterEach(()=>{cleanup();localStorage.clear();});
-const setup=(edit?:RedesignAi['edit'])=>{
+type Tap=NonNullable<Parameters<typeof RedesignView>[0]['tap']>;
+const setup=(edit?:RedesignAi['edit'],tap?:Tap)=>{
  const store=new DesignProjects(new MemoryDesignPort(),true);
  const ai={design:vi.fn(async()=>new Blob(['r'],{type:'image/jpeg'})),edit:vi.fn(edit??(async()=>AI_BLOB()))};
  const preview=vi.fn<(p:Pixels)=>Promise<Blob>>(async()=>new Blob(['p'],{type:'image/jpeg'}));
  const io={prepare:vi.fn(async()=>BASE),preview,thumb:vi.fn(async()=>new Blob(['t'],{type:'image/jpeg'})),decode:vi.fn(async(b:Blob)=>b.size===6?ANSWER:BASE)};
- render(<RedesignView locale="en" ai={ai} store={store} {...io}/>);
+ render(<RedesignView locale="en" ai={ai} store={store} {...io} tap={tap}/>);
  return {store,ai,preview};
 };
 const designed=async()=>{
@@ -143,6 +144,46 @@ it('Brush: one finger paints a round-ended line; a second finger drops the strok
  fireEvent.pointerDown(canvas,{pointerId:3,clientX:500,clientY:400});
  fireEvent.pointerUp(canvas,{pointerId:2,clientX:600,clientY:300});fireEvent.pointerUp(canvas,{pointerId:3,clientX:500,clientY:400});
  expect(screen.getByTestId('design-edit-cover').textContent).toMatch(/^Marked: 2\.[34] % of the picture$/);
+});
+it('D99 Tap (AI): one tap sends the shown version and the point; the found surface joins the mark as one undo step',async()=>{
+ // The stand-in answers a 300 × 200 wall from (0, 0): 60 000 / 393 216 = 15.26 % of the picture.
+ const data=new Uint8Array(300*200).fill(255);
+ const tap=vi.fn<Tap>(async()=>({box:{x0:0,y0:0,x1:300,y1:200},data}));
+ const {ai}=setup(undefined,tap);const panel=await designed();
+ fireEvent.click(within(panel).getByRole('radio',{name:'Recolour'}));
+ expect(within(panel).getByTestId('design-edit-hint').textContent).toContain('tap them with AI');
+ fireEvent.click(within(panel).getByRole('radio',{name:'Tap to select (AI)'}));
+ expect(within(panel).queryByRole('slider',{name:'Brush size'})).toBeNull();
+ const canvas=screen.getByTestId('design-mask');
+ // A drag is not a tap: nothing is sent.
+ fireEvent.pointerDown(canvas,{pointerId:1,clientX:100,clientY:100});fireEvent.pointerUp(canvas,{pointerId:1,clientX:160,clientY:100});
+ expect(tap).not.toHaveBeenCalled();
+ await act(async()=>{fireEvent.pointerDown(canvas,{pointerId:2,clientX:120,clientY:80});fireEvent.pointerUp(canvas,{pointerId:2,clientX:122,clientY:81});});
+ expect(tap).toHaveBeenCalledTimes(1);
+ const [picture,point]=tap.mock.calls[0]!;
+ expect(picture).toBe(BASE);expect(point).toEqual([120,80]);
+ expect(screen.getByTestId('design-tap-note').textContent).toBe('Added to the marked area. "Undo step" removes it.');
+ expect(screen.getByTestId('design-edit-cover').textContent).toBe('Marked: 15.3 % of the picture');
+ await apply();
+ expect(ai.edit.mock.calls[0]![1]).toMatchObject({action:'recolour',colour:'#7a8f6a'});
+ const mask=ai.edit.mock.calls[0]![2]!;expect(mask[199*W+299]).toBe(255);expect(mask[200*W+299]).toBe(0);
+});
+it('D99 Tap (AI): nothing found, and a provider problem, are said in words; Undo removes a tapped surface',async()=>{
+ const tap=vi.fn<Tap>(async()=>null);setup(undefined,tap);const panel=await designed();
+ fireEvent.click(within(panel).getByRole('radio',{name:'Tap to select (AI)'}));
+ const canvas=screen.getByTestId('design-mask'),tapAt=async(x:number,y:number)=>{await act(async()=>{fireEvent.pointerDown(canvas,{pointerId:1,clientX:x,clientY:y});fireEvent.pointerUp(canvas,{pointerId:1,clientX:x,clientY:y});});};
+ await tapAt(10,10);
+ expect(screen.getByTestId('design-tap-note').textContent).toBe('Nothing was found there. Try another spot or use the brush.');
+ tap.mockRejectedValueOnce(new TestAiError('NOT_SET_UP'));await tapAt(10,10);
+ expect(screen.getByTestId('design-tap-note').textContent).toContain('AI is not set up on the server yet.');
+ tap.mockResolvedValueOnce({box:{x0:0,y0:0,x1:10,y1:10},data:new Uint8Array(100).fill(255)});await tapAt(5,5);
+ expect(screen.getByTestId('design-edit-cover').textContent).toBe('Marked: 0 % of the picture'); // 100 px = 0.03 %, shown rounded
+ fireEvent.click(within(panel).getByRole('button',{name:'Undo step'}));
+ expect((within(panel).getByRole('button',{name:'Undo step'}) as HTMLButtonElement).disabled).toBe(true);
+});
+it('without AI test mode there is no Tap (AI) choice',async()=>{
+ setup();const panel=await designed();
+ expect(within(panel).queryByRole('radio',{name:'Tap to select (AI)'})).toBeNull();
 });
 it('draftRequest: each tool sends only its own fields',()=>{
  expect(draftRequest({...START_DRAFT,tool:'recolour',by:'finish',finish:'lime',colour:'#ABCDEF'},.1,'zen')).toEqual({action:'recolour',item:null,itemText:'',material:null,colour:null,finish:'lime',keepLighting:true,level:null,density:null,lighting:null,text:'',style:null});

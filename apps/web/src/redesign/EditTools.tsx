@@ -15,13 +15,14 @@ import type {EditRequest} from './redesign-client';
  * pixel of the picture (MaskHistory from Room photo), drawn at 50 % over the version being edited. One finger draws;
  * when a second finger touches, the stroke in progress is dropped (pinch-zoom never paints).
  */
-export type PaintTool='brush'|'box'|'erase';
+/** D99 'tap': one tap asks SAM 2 (fal.ai, through /api/room-ai/segment) for the surface there; it is added to the mark. */
+export type PaintTool='brush'|'box'|'erase'|'tap';
 /** Share of the picture that is marked (a pixel counts from half strength). */
 export function coverage(mask:Uint8Array):number{let n=0;for(let i=0;i<mask.length;i++)if(mask[i]!>=128)n++;return mask.length?n/mask.length:0;}
 const OVERLAY=[233,84,32] as const;
-export function MaskPainter({imageUrl,alt,width,height,history,tool,size,frame,onChange}:{imageUrl:string;alt:string;width:number;height:number;history:MaskHistory;tool:PaintTool;size:number;frame:CSSProperties;onChange():void}){
+export function MaskPainter({imageUrl,alt,width,height,history,tool,size,frame,onChange,onTap}:{imageUrl:string;alt:string;width:number;height:number;history:MaskHistory;tool:PaintTool;size:number;frame:CSSProperties;onChange():void;onTap?:((point:Point)=>void)|undefined}){
  const canvas=useRef<HTMLCanvasElement>(null),pointers=useRef(new Set<number>());
- const stroke=useRef<{id:number;kind:'brush'|'erase';points:Point[]}|null>(null),box=useRef<{id:number;from:Point}|null>(null);
+ const stroke=useRef<{id:number;kind:'brush'|'erase';points:Point[]}|null>(null),box=useRef<{id:number;from:Point}|null>(null),tap=useRef<{id:number;at:Point;client:Point}|null>(null);
  const [preview,setPreview]=useState<DirtyRect|null>(null);
  const draw=useCallback((rect?:DirtyRect)=>{
   const c=canvas.current,ctx=c?.getContext('2d');if(!c||!ctx)return;
@@ -35,12 +36,13 @@ export function MaskPainter({imageUrl,alt,width,height,history,tool,size,frame,o
   const r=event.currentTarget.getBoundingClientRect();
   return [Math.max(0,Math.min(width,(event.clientX-r.left)/(r.width||width)*width)),Math.max(0,Math.min(height,(event.clientY-r.top)/(r.height||height)*height))];
  };
- const cancel=()=>{if(stroke.current){stroke.current=null;history.redraw();draw();}box.current=null;setPreview(null);};
+ const cancel=()=>{if(stroke.current){stroke.current=null;history.redraw();draw();}box.current=null;tap.current=null;setPreview(null);};
  const down=(event:PointerEvent<HTMLCanvasElement>)=>{
   pointers.current.add(event.pointerId);
   if(pointers.current.size>1){cancel();return;}
   event.preventDefault();try{event.currentTarget.setPointerCapture(event.pointerId);}catch{/* synthetic pointer */}
   const p=at(event);
+  if(tool==='tap'){tap.current={id:event.pointerId,at:p,client:[event.clientX,event.clientY]};return;}
   if(tool==='box'){box.current={id:event.pointerId,from:p};return;}
   stroke.current={id:event.pointerId,kind:tool,points:[p]};
   draw(strokeSegment(history.mask,width,height,tool,size/2,p,p));
@@ -54,6 +56,11 @@ export function MaskPainter({imageUrl,alt,width,height,history,tool,size,frame,o
  };
  const up=(event:PointerEvent<HTMLCanvasElement>)=>{
   pointers.current.delete(event.pointerId);
+  const t=tap.current;
+  if(t&&t.id===event.pointerId){
+   // A tap, not a drag: the finger moved less than 10 screen pixels.
+   tap.current=null;if(event.type==='pointerup'&&Math.hypot(event.clientX-t.client[0],event.clientY-t.client[1])<10)onTap?.(t.at);return;
+  }
   const b=box.current;
   if(b&&b.id===event.pointerId){
    box.current=null;setPreview(null);const p=at(event);
@@ -70,7 +77,7 @@ export function MaskPainter({imageUrl,alt,width,height,history,tool,size,frame,o
  const pct=(v:number,of:number)=>`${(v/of)*100}%`;
  return <div className="design-frame design-mask-frame" style={frame}>
   <img className="viz-canvas design-fill" src={imageUrl} alt={alt}/>
-  <canvas ref={canvas} className="design-mask" data-testid="design-mask" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}/>
+  <canvas ref={canvas} className={tool==='tap'?'design-mask design-mask-tap':'design-mask'} data-testid="design-mask" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}/>
   {preview&&<span className="design-box-preview" aria-hidden="true" style={{left:pct(preview.x0,width),top:pct(preview.y0,height),width:pct(preview.x1-preview.x0,width),height:pct(preview.y1-preview.y0,height)}}/>}
  </div>;
 }
@@ -132,13 +139,14 @@ export function EditOptions({locale,draft,set}:{locale:Locale;draft:EditDraft;se
  }
 }
 /** Brush / Box / Erase, size, Undo, Clear, Invert and the marked share. */
-export function PaintBar({locale,tool,size,cover,canUndo,onTool,onSize,onUndo,onClear,onInvert}:{locale:Locale;tool:PaintTool;size:number;cover:number;canUndo:boolean;onTool(t:PaintTool):void;onSize(n:number):void;onUndo():void;onClear():void;onInvert():void}){
+export function PaintBar({locale,tool,size,cover,canUndo,canTap=false,tapNote=null,onTool,onSize,onUndo,onClear,onInvert}:{locale:Locale;tool:PaintTool;size:number;cover:number;canUndo:boolean;canTap?:boolean;tapNote?:string|null;onTool(t:PaintTool):void;onSize(n:number):void;onUndo():void;onClear():void;onInvert():void}){
  const t=(key:MessageKey)=>message(locale,key as 'brandName'); // plain keys only
  return <div className="design-paint">
-  <Radio name="design-paint-tool" legend={t('designEditMarkLabel')} locale={locale} value={tool} onChange={id=>onTool(id==='box'?'box':id==='erase'?'erase':'brush')}
-   options={[{id:'brush',label:t('designEditBrush')},{id:'box',label:t('designEditBox')},{id:'erase',label:t('designEditErase')}]}/>
-  <p className="design-help">{t('designEditMarkHint')}</p>
-  {tool!=='box'&&<label className="design-search">{t('designEditSize')}<input type="range" min={MIN_BRUSH} max={MAX_BRUSH} step={1} value={size} onChange={event=>onSize(Number(event.target.value))}/></label>}
+  <Radio name="design-paint-tool" legend={t('designEditMarkLabel')} locale={locale} value={tool} onChange={id=>onTool(id==='box'||id==='erase'||id==='tap'?id:'brush')}
+   options={[...(canTap?[{id:'tap',label:t('roomAiTap')}]:[]),{id:'brush',label:t('designEditBrush')},{id:'box',label:t('designEditBox')},{id:'erase',label:t('designEditErase')}]}/>
+  <p className="design-help">{tool==='tap'?t('designEditTapHint'):t('designEditMarkHint')}</p>
+  {tool==='tap'&&tapNote&&<p role="status" className="design-help" data-testid="design-tap-note">{tapNote}</p>}
+  {(tool==='brush'||tool==='erase')&&<label className="design-search">{t('designEditSize')}<input type="range" min={MIN_BRUSH} max={MAX_BRUSH} step={1} value={size} onChange={event=>onSize(Number(event.target.value))}/></label>}
   <div className="design-actions">
    <button type="button" className="design-secondary" disabled={!canUndo} onClick={onUndo}>{t('designEditUndo')}</button>
    <button type="button" className="design-secondary" disabled={cover===0} onClick={onClear}>{t('designEditClear')}</button>

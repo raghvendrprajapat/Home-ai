@@ -225,6 +225,40 @@ test('D98 (phone 360x800): edit a version: box-mark an area, Replace with an arm
   await expect(page.getByRole('radio', { name: 'Version 2: Replace' })).toBeChecked();
 });
 
+test('D99 (phone 360x800): Tap (AI) asks SAM 2 for the tapped surface and adds it to the mark; Recolour then sends that mask', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
+  await openRedesign(page);
+  const red = await picture(page, 'ai'), seen = await fakeDesign(page, () => ({ status: 200, body: { ok: true, image: red.toString('base64'), width: AIW, height: AIH } }));
+  // The SAM 2 stand-in: a white top half on black (the "wall"), at the photo's size.
+  const wall = Buffer.from((await page.evaluate(({ w, h }) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h / 2); return c.toDataURL('image/png'); }, { w: W, h: H })).split(',')[1]!, 'base64');
+  const taps: Part[][] = [];
+  await page.route('**/api/room-ai/segment', async (route: Route) => {
+    const request = route.request(); taps.push(multipart(request.postDataBuffer()!, request.headers()['content-type']!));
+    await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, mask: wall.toString('base64') }) });
+  });
+  await page.getByTestId('design-file').setInputFiles({ name: 'room.png', mimeType: 'image/png', buffer: await picture(page, 'room') });
+  await page.getByRole('button', { name: 'Make design', exact: true }).click();
+  await expect(page.getByTestId('design-result')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit this version', exact: true }).click();
+  const panel = page.getByTestId('design-edit');
+  await panel.getByText('Recolour', { exact: true }).click();
+  await panel.getByText('Tap to select (AI)', { exact: true }).click();
+  const canvas = page.getByTestId('design-mask'); await canvas.scrollIntoViewIfNeeded(); const box = (await canvas.boundingBox())!;
+  await page.mouse.click(box.x + box.width * .5, box.y + box.height * .25);
+  await expect(page.getByTestId('design-tap-note')).toHaveText('Added to the marked area. "Undo step" removes it.');
+  await expect(page.getByTestId('design-edit-cover')).toHaveText('Marked: 50 % of the picture');
+  expect(taps).toHaveLength(1);
+  const field = (name: string) => taps[0]!.find(p => p.name === name)?.data.toString('utf8');
+  expect(taps[0]!.map(p => p.name)).toEqual(['room', 'x', 'y']);
+  expect(jpegSize(taps[0]!.find(p => p.name === 'room')!.data)).toEqual([W, H]); // the shown version at the photo's size
+  expect(Math.abs(Number(field('x')) - W / 2)).toBeLessThanOrEqual(3);expect(Math.abs(Number(field('y')) - H / 4)).toBeLessThanOrEqual(3);
+  await page.getByRole('button', { name: 'Apply edit (1 paid AI call)', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Version 2: Recolour' })).toBeChecked();
+  const parts = seen[1]!.parts;
+  expect(parts.map(p => p.name)).toEqual(['room', 'mask', 'action', 'colour', 'keepLighting']);
+});
+
 test('D95: a server that is not set up shows the same honest message as AI preview, and nothing is retried', async ({ page }) => {
   await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
   await openRedesign(page);
