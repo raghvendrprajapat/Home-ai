@@ -1093,3 +1093,4 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .design-check input{width:20px;height:20px;flex:none}
 .design-colour input{width:56px;height:40px;padding:0;border:1px solid #cfdad1;border-radius:8px;background:#fff}
 .design-paint .design-actions button{flex:1 1 0;min-width:0;padding-inline:8px}
+.design-mask-tap{cursor:pointer}

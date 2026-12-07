@@ -10,7 +10,7 @@ export const EDIT_TOOLS:readonly (Item&{readonly id:EditAction;readonly hint:Lab
  {id:'replace',label:['Replace','बदलें'],hint:['Mark something and swap it for a new piece.','किसी चीज़ को चुनें और उसकी जगह नई चीज़ लगाएँ।'],mask:'needed'},
  {id:'add',label:['Add','जोड़ें'],hint:['Mark an empty spot and add a piece there.','ख़ाली जगह चुनें और वहाँ कोई चीज़ जोड़ें।'],mask:'needed'},
  {id:'remove',label:['Remove','हटाएँ'],hint:['Mark things to take away (0.2 % to 60 % of the picture).','हटाने वाली चीज़ें चुनें (तस्वीर का 0.2 % से 60 %)।'],mask:'needed'},
- {id:'recolour',label:['Recolour','रंग बदलें'],hint:['Mark walls or surfaces and give them a new colour or finish.','दीवार या सतह चुनें और नया रंग या फ़िनिश दें।'],mask:'needed'},
+ {id:'recolour',label:['Recolour','रंग बदलें'],hint:['Mark walls or surfaces (tap them with AI, or brush) and give them a new colour or finish.','दीवार या सतह चुनें (AI से छूकर या ब्रश से) और नया रंग या फ़िनिश दें।'],mask:'needed'},
  {id:'declutter',label:['Declutter','सामान हटाएँ'],hint:['Clear the mess; fixed furniture stays.','बिखरा सामान हटाएँ; बड़ा फ़र्नीचर रहेगा।'],mask:'none'},
  {id:'furnish',label:['Furnish','फ़र्नीचर लगाएँ'],hint:['Fill an empty room; walls, windows and doors stay.','ख़ाली कमरे में फ़र्नीचर; दीवारें, खिड़कियाँ, दरवाज़े वही रहेंगे।'],mask:'none'},
  {id:'lighting',label:['Lighting','रोशनी'],hint:['Change only the light and time of day.','सिर्फ़ रोशनी और दिन का समय बदलें।'],mask:'none'},

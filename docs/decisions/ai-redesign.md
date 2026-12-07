@@ -1,4 +1,4 @@
-# AI Redesign: choices, photo rules, comparison, device projects and editing (D95–D98)
+# AI Redesign: choices, photo rules, comparison, device projects and editing (D95–D99)
 
 Owner brief: the attached MASTER session-2 prompt (an AI home-design redesign product), added as the third start-screen
 section under D95. D96 (owner, 2026-12-07: "बैच 1 से बैच 3 तक तीनों कंप्लीट करो", with "Payment, database, storage,
@@ -98,11 +98,25 @@ keep walls, windows, doors and the camera, but that is a request to the model, n
 On a failure the mark stays, so the user can tap Apply again; after a success it is cleared for the next edit.
 
 **MASTER items not built in D98, with reasons:**
-- *Automatic wall/object detection for marking*: needs a segmentation model; D90 chose OpenAI only (no fal.ai), so
-  marking is by hand.
+- *Automatic wall/object detection for marking*: not in D98 (marking by hand). **Corrected and added in D99** below:
+  the D98 note wrongly said fal.ai was not used; D92 already uses fal.ai for SAM 2 tap-to-select in Room photo.
 - *Colour accuracy ΔE ≤ 10 for Recolour*: the colour is sent as a hex value in the prompt; the model is not
   guaranteed to hit it, and we do not measure it. Said honestly here, not claimed.
 - *Material library P2 (photos of real materials)*: later; only the 8 material words are sent.
+
+## D99: Tap (AI) with Meta SAM 2 through fal.ai (owner, 2026-12-07)
+
+The owner chose Meta's SAM 2 through a fal.ai key for finding walls. The marking bar of every tool that uses a mark
+gets **Tap to select (AI)** (only in AI test mode): one tap on a wall, floor or object sends the **shown version's
+picture** (JPEG, photo size) and the tapped point to the existing D92 endpoint `/api/room-ai/segment`, which runs
+`fal-ai/sam2/image` with the Vercel setting `FAL_KEY`. The returned surface is added to the mark as one step (Undo
+step removes it; Brush/Erase can correct it). A drag of 10 screen pixels or more is not a tap. "Nothing found",
+"not set up" and the other provider problems are said in words; a wrong code asks for it again. The consent text now
+also names fal.ai and SAM 2.
+
+Honest limits: SAM 2 finds the **surface under the finger**, not "all walls" by itself; two walls need two taps. Each
+tap is one fal.ai call; its price is not verified (D86 used an estimate of US$0.01). No live fal call was made by
+Claude; the browser tests use a stand-in answer.
 
 ## Not built (owner: later)
 

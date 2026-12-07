@@ -13,12 +13,14 @@ import {CompareSlider,DESIGN_STEPS} from '../visualizer/CompareSlider';
 import {aiSize} from '../visualizer/ai-prep';
 import {compositeInMask} from '../visualizer/ai-image';
 import {decodeMask,encodeMask,MaskHistory} from '../visualizer/mask';
+import type {DirtyRect} from '../visualizer/mask';
+import type {Point} from '../visualizer/homography';
 import {preparePhoto} from '../visualizer/photo-prep';
 import type {PhotoLimits,Pixels,PhotoProblem} from '../visualizer/photo-prep';
 import {canShareImages,encodeResult,saveResult,shareResult} from '../visualizer/result-export';
 import type {SaveOutcome} from '../visualizer/result-export';
 import {forgetCode,giveTestConsent,hasTestConsent,loadCode,saveCode,testModeConfig} from '../visualizer/test-mode';
-import {TestAiError,xhrTransport} from '../visualizer/test-surface';
+import {createTestAi,TestAiError,xhrTransport} from '../visualizer/test-surface';
 import type {TestAiProblem,TestPhase} from '../visualizer/test-surface';
 import {CUSTOM_STYLE,GARDEN_ELEMENTS,MAINTENANCE,MAX_CUSTOM,MAX_ELEMENTS,MAX_PHOTO_MB,MIN_CUSTOM,MIN_SHORT_EDGE,MODES,MOODS,PALETTES,PHOTO_TYPES,pick,SPACES,STRICTNESS,STYLES} from './catalogue';
 import type {DesignMode,Strictness} from './catalogue';
@@ -44,6 +46,12 @@ export function RedesignPage({onHome}:{onHome():void}){
   const config=testModeConfig(import.meta.env,Capacitor.isNativePlatform(),location.origin);
   return config?createRedesignAi({base:config.base,jpeg:scaledJpeg,png:browserTestCodec.png,transport:xhrTransport,code:loadCode}):null;
  },[]);
+ // D99 Tap (AI): the Room photo tap-to-select client (Meta SAM 2 through fal.ai, /api/room-ai/segment).
+ const tap=useMemo(()=>{
+  const config=testModeConfig(import.meta.env,Capacitor.isNativePlatform(),location.origin);
+  if(!config)return undefined;const client=createTestAi({base:config.base,codec:browserTestCodec,transport:xhrTransport,code:loadCode});
+  return (picture:Pixels,point:Point,signal:AbortSignal)=>client.segment(picture,point,signal);
+ },[]);
  // D97: the list of designs when there are any, otherwise straight to a new design.
  const [store,setStore]=useState<DesignProjects|null>(null),[screen,setScreen]=useState<{kind:'list'}|{kind:'edit';id:string|null;n:number}|null>(null);
  useEffect(()=>{
@@ -60,7 +68,7 @@ export function RedesignPage({onHome}:{onHome():void}){
   </header>
   {store&&screen&&(screen.kind==='list'
    ?<div className="section-body design-body"><DesignList locale={ui.locale} store={store} onOpen={edit} onNew={()=>edit(null)}/></div>
-   :<RedesignView key={screen.n} locale={ui.locale} ai={ai} store={store} projectId={screen.id} onList={()=>setScreen({kind:'list'})}/>)}
+   :<RedesignView key={screen.n} locale={ui.locale} ai={ai} store={store} projectId={screen.id} onList={()=>setScreen({kind:'list'})} tap={tap}/>)}
  </main>;
 }
 
@@ -107,6 +115,8 @@ export interface RedesignViewProps {
  readonly thumb?:(image:Blob,width:number,height:number)=>Promise<Blob>;
  readonly save?:typeof saveVersion;
  readonly canShare?:boolean;
+ /** D99 Tap (AI): the surface around one point of the picture, or null when nothing was found. Absent without AI. */
+ readonly tap?:((picture:Pixels,point:Point,signal:AbortSignal)=>Promise<{box:DirtyRect;data:Uint8Array}|null>)|undefined;
 }
 
 function Chips<T extends string>({name,legend,hideLegend=false,value,options,onChange,render}:{name:string;legend:string;hideLegend?:boolean;value:T|null;options:readonly {readonly id:T|null;readonly text:string}[];onChange(value:T|null):void;render?(id:T|null):ReactNode}){
@@ -118,7 +128,7 @@ function Chips<T extends string>({name,legend,hideLegend=false,value,options,onC
  </fieldset>;
 }
 
-export function RedesignView({locale,ai,store:given,projectId=null,onList,prepare=preparePhoto,preview=pixels=>encodeResult(pixels,'image/jpeg'),decode=browserTestCodec.decode,thumb=browserThumb,save=saveVersion,canShare=canShareImages()}:RedesignViewProps){
+export function RedesignView({locale,ai,store:given,projectId=null,onList,prepare=preparePhoto,preview=pixels=>encodeResult(pixels,'image/jpeg'),decode=browserTestCodec.decode,thumb=browserThumb,save=saveVersion,canShare=canShareImages(),tap}:RedesignViewProps){
  const t=(key:MessageKey)=>message(locale,key as 'brandName'); // plain keys only
  const [store]=useState(()=>given??new DesignProjects(new MemoryDesignPort(),false));
  const [photo,setPhoto]=useState<Pixels|null>(null),[photoUrl,setPhotoUrl]=useState(''),[photoProblem,setPhotoProblem]=useState<DesignPhotoProblem|null>(null);
@@ -134,7 +144,8 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
  const images=useRef(new Map<string,{url:string;blob:Blob}>()),pending=useRef<(()=>void)|null>(null);
  // D98 editing: the tool and its options, the marking tool and size, and the marked area (kept after a failure).
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState<EditDraft>(START_DRAFT),[paint,setPaint]=useState<PaintTool>('brush'),[brushSize,setBrushSize]=useState(40),[maskTick,setMaskTick]=useState(0);
- const maskRef=useRef<MaskHistory|null>(null);
+ const maskRef=useRef<MaskHistory|null>(null),tapRun=useRef<AbortController|null>(null);
+ const [tapNote,setTapNote]=useState<{kind:'busy'|'added'|'nothing'}|{kind:'problem';code:TestAiProblem}|null>(null);
  const remember=useCallback((id:string,blob:Blob)=>{if(!images.current.has(id)){images.current.set(id,{url:objectUrl(blob),blob});setUrls(new Map([...images.current].map(([k,v])=>[k,v.url])));}},[]);
  const load=useCallback(async(id:string)=>{if(images.current.has(id))return images.current.get(id)!.blob;const image=await store.picture(id);const blob=new Blob([image.jpeg as Uint8Array<ArrayBuffer>],{type:'image/jpeg'});remember(id,blob);return blob;},[remember,store]);
  useEffect(()=>()=>{abort.current?.abort();for(const v of images.current.values())revoke(v.url);revoke(photoUrlRef.current);},[]);
@@ -281,6 +292,22 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
   const h=history(),mask=usesMask(draft)&&h?new Uint8Array(h.mask):null,parent=shown;
   start(()=>{void runEdit(request,parent,mask);});
  };
+ /** D99 one tap → SAM 2 finds the surface in the shown version's picture → added to the mark as one undoable step. */
+ const tapAt=async(point:Point,h:MaskHistory,version:DesignVersion)=>{
+  if(!tap||!photo||tapRun.current||abort.current)return;
+  const controller=new AbortController();tapRun.current=controller;setTapNote({kind:'busy'});
+  try{
+   const picture=await decode(await load(version.imageId),photo.width,photo.height);
+   const selection=await tap(picture,point,controller.signal);if(controller.signal.aborted)return;
+   if(!selection){setTapNote({kind:'nothing'});return;}
+   h.apply({kind:'union',box:selection.box,data:selection.data});setMaskTick(n=>n+1);setTapNote({kind:'added'});
+  }catch(error){
+   if(controller.signal.aborted)return;
+   if(error instanceof TestAiError&&(error.code==='WRONG_CODE'||error.code==='NEED_CODE')){forgetCode();setHasCode(false);setTapNote(null);pending.current=()=>{void tapAt(point,h,version);};setAsk({kind:'code',wrong:error.code==='WRONG_CODE'});}
+   else setTapNote({kind:'problem',code:error instanceof TestAiError?error.code:'UNEXPECTED'});
+  }finally{if(tapRun.current===controller)tapRun.current=null;}
+ };
+ useEffect(()=>()=>tapRun.current?.abort(),[]);
  const acceptCode=(code:string)=>{saveCode(code);setHasCode(true);setAsk(null);if(!hasTestConsent()){setAsk({kind:'consent'});return;}pending.current?.();};
  const keep=async(share:boolean)=>{
   if(!shown||!photo)return;
@@ -304,6 +331,7 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
  const before=<img className="viz-canvas" src={photoUrl} alt={t('designPhotoAlt')}/>;
  const shownUrl=shown?urls.get(shown.imageId):undefined;
  const painting=editing&&usesMask(draft)&&!full,h=painting?history():null;
+ const tapText=!tapNote?null:tapNote.kind==='busy'?t('roomAiTapping'):tapNote.kind==='added'?t('designEditTapAdded'):tapNote.kind==='problem'?t(`roomAiTestProblem_${tapNote.code}`):t('roomAiTapNothing');
  const after=shown&&shownUrl?<img className="viz-canvas design-fill" src={shownUrl} alt={message(locale,'designResultAlt',{style:versionText(shown)})} data-testid="design-image"/>:null;
 
  return <div className="section-body design-body">
@@ -393,7 +421,8 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
    <div className={full?'design-fullscreen':undefined} role={full?'dialog':undefined} aria-modal={full||undefined} aria-label={full?t('designResultTitle'):undefined} data-testid={full?'design-fullscreen':undefined}>
     {full&&<button type="button" className="design-secondary design-full-close" onClick={()=>setFull(false)}><Icon name="close"/>{t('designFullClose')}</button>}
     {painting&&shownUrl&&h
-     ?<MaskPainter imageUrl={shownUrl} alt={message(locale,'designResultAlt',{style:versionText(shown)})} width={photo.width} height={photo.height} history={h} tool={paint} size={brushSize} frame={frame} onChange={()=>setMaskTick(n=>n+1)}/>
+     ?<MaskPainter imageUrl={shownUrl} alt={message(locale,'designResultAlt',{style:versionText(shown)})} width={photo.width} height={photo.height} history={h} tool={paint} size={brushSize} frame={frame} onChange={()=>setMaskTick(n=>n+1)}
+      onTap={tap&&h?point=>{const version=shown;start(()=>{void tapAt(point,h,version);});}:undefined}/>
      :view==='slider'
      ?<div className="design-frame" style={frame}>
       <CompareSlider testId="design-compare" style={{width:'100%',height:'100%'}} steps={DESIGN_STEPS} label={t('vizDivider')} leftLabel={t('vizBefore')} rightLabel={t('vizAfter')} left={before} right={after}/>
@@ -414,7 +443,7 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
     <Chips name="design-edit-tool" legend={t('designEditToolLabel')} value={draft.tool} onChange={id=>{if(id)setDraft(d=>({...d,tool:id}));}} options={EDIT_TOOLS.map(x=>({id:x.id,text:pick(x.label,locale)}))}/>
     <p className="design-help" data-testid="design-edit-hint">{pick(EDIT_TOOLS.find(x=>x.id===draft.tool)!.hint,locale)}</p>
     <EditOptions locale={locale} draft={draft} set={patch=>setDraft(d=>({...d,...patch}))}/>
-    {painting&&h&&<PaintBar locale={locale} tool={paint} size={brushSize} cover={marked} canUndo={h.canUndo} onTool={setPaint} onSize={setBrushSize}
+    {painting&&h&&<PaintBar locale={locale} tool={paint} size={brushSize} cover={marked} canUndo={h.canUndo} canTap={!!tap} tapNote={tapText} onTool={next=>{setPaint(next);setTapNote(null);}} onSize={setBrushSize}
      onUndo={()=>{h.undo();setMaskTick(n=>n+1);}} onClear={()=>{h.apply({kind:'clear'});setMaskTick(n=>n+1);}} onInvert={()=>{h.apply({kind:'invert'});setMaskTick(n=>n+1);}}/>}
     {busy
      ?<button type="button" className="design-secondary design-wide" onClick={()=>abort.current?.abort()}>{t('designCancel')}</button>

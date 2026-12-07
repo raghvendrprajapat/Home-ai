@@ -117,7 +117,8 @@ in Vercel. The status page shows `"canRedesign": true` when they are found.
    **Recolour** need you to mark the area first: choose **Box** and drag over it, or **Brush** and paint with one
    finger (**Erase**, **Undo step**, **Clear** and **Invert** help). The page shows how much is marked. **Declutter**,
    **Furnish** and **Lighting** work on the whole picture; **Refine** takes your own words. Tap **Apply edit**: the
-   result appears as a new version under the one you edited, and only the marked part changes.
+   result appears as a new version under the one you edited, and only the marked part changes. **Tap to select (AI)**
+   (needs `FAL_KEY`; the status page shows `"canTapToSelect": true`): tap a wall once and AI marks that wall for you.
 8. Each tap of **Make design**, **Run again** or **Apply edit** is ONE OpenAI image call, paid from your OpenAI account. Check OpenAI → **Usage** after
    the first few and tell Claude roughly what one cost.
 

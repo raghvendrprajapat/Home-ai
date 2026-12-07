@@ -590,7 +590,9 @@ export const messages = {
  designEditNeedText: ['Write at least 3 letters.', 'कम से कम 3 अक्षर लिखें।'],
  designEditApply: ['Apply edit (1 paid AI call)', 'बदलाव करें (1 पैसे वाली AI कॉल)'],
  designEditNote: ['The change is saved as a new version under this one. Outside the marked area nothing changes.', 'बदलाव इस वर्ज़न के नीचे नए वर्ज़न के रूप में सेव होता है। चुने हिस्से के बाहर कुछ नहीं बदलता।'],
- redesignConsentSend: ['To make a design or an edit, GharPlan sends the picture, the area you marked, the choices you picked and any extra words you typed to OpenAI.', 'डिज़ाइन या बदलाव बनाने के लिए GharPlan तस्वीर, आपका चुना हिस्सा, आपके चुने विकल्प और आपके लिखे अतिरिक्त शब्द OpenAI को भेजता है।'],
+ redesignConsentSend: ['To make a design or an edit, GharPlan sends the picture, the area you marked, the choices you picked and any extra words you typed to OpenAI. To select by tapping, it sends the picture and the tapped point to fal.ai, which runs Meta\'s SAM 2 model.', 'डिज़ाइन या बदलाव बनाने के लिए GharPlan तस्वीर, आपका चुना हिस्सा, आपके चुने विकल्प और आपके लिखे अतिरिक्त शब्द OpenAI को भेजता है। छूकर चुनने के लिए वह तस्वीर और छुई गई जगह fal.ai को भेजता है, जो Meta का SAM 2 मॉडल चलाता है।'],
+ designEditTapHint: ['Tap a wall, floor or object once; AI adds that surface to the mark. Each tap is one AI call.', 'दीवार, फ़र्श या किसी चीज़ को एक बार छुएँ; AI वह सतह चुने हिस्से में जोड़ देगा। हर टैप एक AI कॉल है।'],
+ designEditTapAdded: ['Added to the marked area. "Undo step" removes it.', 'चुने हिस्से में जोड़ दिया। "पिछला क़दम हटाएँ" से हट जाएगा।'],
  finish_wood: ['wood', 'लकड़ी'], finish_tile: ['tile', 'टाइल'], finish_marble: ['marble', 'संगमरमर'],
 } as const satisfies Record<string, readonly [string, string]>;
 export type MessageKey = keyof typeof messages;
