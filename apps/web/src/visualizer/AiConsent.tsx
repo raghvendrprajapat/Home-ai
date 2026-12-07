@@ -9,15 +9,17 @@ import {PrivacyLink} from '../ui/PrivacyLink';
  * D92 `mode="test"` (AI test mode): the same dialog with the test-mode providers (OpenAI for previews, fal.ai for
  * tap-to-select), what is really kept (nothing on GharPlan's server; the providers' own retention) and the
  * owner-only note. Stored per device (test-mode.ts giveTestConsent).
+ * D95 `mode="redesign"` (AI Redesign): the test-mode dialog and storage, but saying what AI Redesign sends (the whole photo
+ * and the choices) instead of the preview/tap-to-select text.
  */
-export function AiConsent({locale,previews=3,mode='account',onAgree,onCancel}:{locale:Locale;previews?:number;mode?:'account'|'test';onAgree():void;onCancel():void}){
+export function AiConsent({locale,previews=3,mode='account',onAgree,onCancel}:{locale:Locale;previews?:number;mode?:'account'|'test'|'redesign';onAgree():void;onCancel():void}){
  const agree=useRef<HTMLButtonElement>(null);
  useEffect(()=>{agree.current?.focus({preventScroll:true});},[]);
- const test=mode==='test';
+ const test=mode!=='account';
  return <div className="viz-consent" role="dialog" aria-modal="true" aria-labelledby="viz-consent-title" data-testid="ai-consent">
   <div className="viz-consent-card">
    <h3 id="viz-consent-title">{message(locale,'roomAiConsentTitle')}</h3>
-   <p>{message(locale,test?'roomAiTestConsentSend':'roomAiConsentSend')}</p>
+   <p>{message(locale,mode==='redesign'?'redesignConsentSend':test?'roomAiTestConsentSend':'roomAiConsentSend')}</p>
    <p>{message(locale,test?'roomAiTestConsentKeep':'roomAiConsentDelete')}</p>
    <p>{test?message(locale,'roomAiTestConsentLimits'):message(locale,'roomAiConsentLimits',{previews})}</p>
    <p>{message(locale,'roomAiConsentApprox')}</p>

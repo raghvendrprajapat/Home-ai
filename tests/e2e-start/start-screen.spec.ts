@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-// D93 start screen: two separate sections (Room Visualizer, Home Planner), a way back from each, English/Hindi.
+// D93 start screen: separate sections (Room Visualizer, Home Planner; D95 AI Redesign), a way back from each, English/Hindi.
 // Claude-authored builder test, not an independent fixture.
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('gharplan-e2e-sample', 'fixture'); localStorage.setItem('gharplan-low-walls', '0'); } catch { /* opaque origins have no storage */ } }); });
 
@@ -9,18 +9,20 @@ const toolRail = (page: Page) => page.getByRole('navigation', { name: 'Tools', e
 const start = (page: Page) => page.getByRole('heading', { name: 'What would you like to do?', exact: true });
 
 for (const [label, viewport] of [['desktop 1280x800', { width: 1280, height: 800 }], ['phone 360x800', { width: 360, height: 800 }]] as const) {
-  test(`D93 (${label}): the app opens on a calm choice of two sections, nothing from either section is shown yet`, async ({ page }) => {
+  test(`D93 (${label}): the app opens on a calm choice of three sections (D95), nothing from any section is shown yet`, async ({ page }) => {
     await page.setViewportSize(viewport); await page.goto('/');
     await expect(start(page)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Room Visualizer', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Home Planner', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'AI Redesign', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open AI Redesign', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Open Room Visualizer', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Open Home Planner', exact: true })).toBeVisible();
     await expect(toolRail(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Choose room photo', exact: true })).toHaveCount(0);
     // No sideways scrolling and finger-sized buttons, also at 360 px.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    for (const name of ['Open Room Visualizer', 'Open Home Planner']) expect((await page.getByRole('button', { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    for (const name of ['Open Room Visualizer', 'Open AI Redesign', 'Open Home Planner']) expect((await page.getByRole('button', { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(48);
     // The whole card is the tap target, not only the button.
     const card = await page.locator('[data-choice="room"]').boundingBox();
     await page.mouse.click(card!.x + 24, card!.y + 24);

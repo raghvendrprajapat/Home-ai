@@ -5,13 +5,14 @@ import type { IconName } from '../ui/Icon';
 import { useUi } from '../ui/state';
 import { LanguageToggle } from './LanguageToggle';
 
-type Choice = 'room' | 'planner';
+type Choice = 'room' | 'planner' | 'redesign';
 const cards: readonly { id: Choice; icon: IconName; title: MessageKey; lead: MessageKey; steps: readonly MessageKey[]; note: MessageKey; cta: MessageKey }[] = [
   { id: 'room', icon: 'photo', title: 'startRoomTitle', lead: 'startRoomLead', steps: ['startRoomStep1', 'startRoomStep2', 'startRoomStep3'], note: 'startRoomNote', cta: 'startRoomCta' },
+  { id: 'redesign', icon: 'copilot', title: 'startDesignTitle', lead: 'startDesignLead', steps: ['startDesignStep1', 'startDesignStep2', 'startDesignStep3'], note: 'startDesignNote', cta: 'startDesignCta' },
   { id: 'planner', icon: 'home', title: 'startHomeTitle', lead: 'startHomeLead', steps: ['startHomeStep1', 'startHomeStep2', 'startHomeStep3'], note: 'startHomeNote', cta: 'startHomeCta' },
 ];
 
-/** D93: the first screen. Two clearly separate things to do; the choice opens one whole section and the other stays out of the way. */
+/** D93: the first screen. Clearly separate things to do (D95: three); the choice opens one whole section and the other stays out of the way. */
 export function StartScreen({ onOpen }: { onOpen(choice: Choice): void }) {
   const ui = useUi(), t = (key: MessageKey) => message(ui.locale, key as 'brandName'); // every key used here is plain text with no {slots}
   return <main className="start-page" data-section="home">
