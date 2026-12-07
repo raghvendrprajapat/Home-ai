@@ -75,7 +75,7 @@ for (const [label, viewport] of [['phone 360x800', { width: 360, height: 800 }],
     await page.getByRole('button', { name: 'Make design', exact: true }).click();
     await page.getByRole('textbox', { name: 'Private AI code' }).fill(CODE);
     await page.getByRole('button', { name: 'Use this code', exact: true }).click();
-    await expect(page.getByTestId('ai-consent')).toContainText('sends your photo, the choices you picked and any extra words you typed to OpenAI');
+    await expect(page.getByTestId('ai-consent')).toContainText('sends the picture, the area you marked, the choices you picked and any extra words you typed to OpenAI');
     expect(seen).toHaveLength(0);
     await page.getByRole('button', { name: 'I agree, continue', exact: true }).click();
     await expect(page.getByTestId('design-result')).toBeVisible();
@@ -177,6 +177,52 @@ test('D97 (phone 360x800): designs are kept on the device: reload shows My desig
   await expect(list.getByTestId('design-card')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(list.getByTestId('design-card')).toHaveCount(1);
+});
+
+/** Width and height from a PNG's IHDR. */
+const pngSize = (file: Buffer): [number, number] => [file.readUInt32BE(16), file.readUInt32BE(20)];
+test('D98 (phone 360x800): edit a version: box-mark an area, Replace with an armchair; only the marked area changes', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
+  await openRedesign(page);
+  // The design answer is red; the edit answer is a solid blue picture of the AI size.
+  const red = await picture(page, 'ai'), blue = Buffer.from((await page.evaluate(({ aw, ah }) => { const c = document.createElement('canvas'); c.width = aw; c.height = ah; const g = c.getContext('2d')!; g.fillStyle = 'rgb(30,40,210)'; g.fillRect(0, 0, aw, ah); return c.toDataURL('image/jpeg', .95); }, { aw: AIW, ah: AIH })).split(',')[1]!, 'base64');
+  const seen = await fakeDesign(page, () => ({ status: 200, body: { ok: true, image: (seen.length > 1 ? blue : red).toString('base64'), width: AIW, height: AIH } }));
+  await page.getByTestId('design-file').setInputFiles({ name: 'room.png', mimeType: 'image/png', buffer: await picture(page, 'room') });
+  await page.getByRole('button', { name: 'Make design', exact: true }).click();
+  await expect(page.getByTestId('design-result')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit this version', exact: true }).click();
+  await page.getByTestId('design-edit').getByText('Box', { exact: true }).click();
+  const canvas = page.getByTestId('design-mask'); await canvas.scrollIntoViewIfNeeded(); const box = (await canvas.boundingBox())!;
+  expect(Math.abs(box.width / box.height - W / H)).toBeLessThan(.02);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  // Left half of the picture, from 10 % to 90 % of its height: 0.5 × 0.8 = 40 % marked.
+  await page.mouse.move(box.x + 1, box.y + box.height * .1); await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .3, box.y + box.height * .5, { steps: 4 });
+  await page.mouse.move(box.x + box.width * .5, box.y + box.height * .9, { steps: 4 }); await page.mouse.up();
+  await expect(page.getByTestId('design-edit-cover')).toHaveText(/^Marked: (39|40|41)(\.\d)? % of the picture$/);
+  await page.getByTestId('design-edit').getByText('Armchair', { exact: true }).click();
+  await page.getByRole('button', { name: 'Apply edit (1 paid AI call)', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Version 2: Replace' })).toBeChecked();
+  expect(seen).toHaveLength(2);
+  const parts = seen[1]!.parts, field = (name: string) => parts.find(p => p.name === name)?.data.toString('utf8');
+  expect(parts.map(p => p.name)).toEqual(['room', 'mask', 'action', 'item']);
+  expect([field('action'), field('item')]).toEqual(['replace', 'armchair']);
+  // With a mask OpenAI wants a PNG room and a same-size PNG mask.
+  expect([parts[0]!.filename, parts[0]!.type, parts[1]!.filename, parts[1]!.type]).toEqual(['room.png', 'image/png', 'mask.png', 'image/png']);
+  expect(pngSize(parts[0]!.data)).toEqual([AIW, AIH]);expect(pngSize(parts[1]!.data)).toEqual([AIW, AIH]);
+  // The kept picture: blue inside the mark, still the red design outside it.
+  const at = (fx: number, fy: number) => page.getByTestId('design-image').evaluate((img: HTMLImageElement, [x, y]) => { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; const g = c.getContext('2d')!; g.drawImage(img, 0, 0); return [...g.getImageData(Math.round(x! * c.width), Math.round(y! * c.height), 1, 1).data.slice(0, 3)]; }, [fx, fy]);
+  await page.getByRole('button', { name: 'Edit this version', exact: true }).click(); // close the marking canvas, show the result
+  const near = (got: number[], want: number[]) => got.reduce((sum, v, i) => sum + Math.abs(v - want[i]!), 0) < 40;
+  expect(near(await at(.25, .5), [30, 40, 210])).toBe(true);
+  expect(near(await at(.75, .5), [200, 30, 30])).toBe(true);
+  expect(near(await at(.25, .03), [200, 30, 30])).toBe(true);
+  // Reopening the design keeps the edit as its own version under the design.
+  await page.reload();
+  await page.getByRole('button', { name: 'Open AI Redesign', exact: true }).click();
+  await page.getByTestId('design-list').getByRole('button', { name: /^Open / }).click();
+  await expect(page.getByRole('radio', { name: 'Version 2: Replace' })).toBeChecked();
 });
 
 test('D95: a server that is not set up shows the same honest message as AI preview, and nothing is retried', async ({ page }) => {

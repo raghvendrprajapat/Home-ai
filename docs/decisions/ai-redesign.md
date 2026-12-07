@@ -1,4 +1,4 @@
-# AI Redesign: choices, photo rules, comparison and device projects (D95–D97)
+# AI Redesign: choices, photo rules, comparison, device projects and editing (D95–D98)
 
 Owner brief: the attached MASTER session-2 prompt (an AI home-design redesign product), added as the third start-screen
 section under D95. D96 (owner, 2026-12-07: "बैच 1 से बैच 3 तक तीनों कंप्लीट करो", with "Payment, database, storage,
@@ -67,7 +67,44 @@ be lost on leaving. A picture is stored at the photo's frame size label (it is a
 as in D95) with a thumbnail of at most 240 px. Risk: if the device storage is full after a paid call, that picture
 cannot be saved; the page shows the "no space left" message.
 
+## D98: editing a version (MASTER §3.4 editing tools)
+
+**Edit this version** opens the tools under the result. Each edit is ONE paid OpenAI call to the same
+`/api/room-ai/design` endpoint with an `action` field (no new server function), and the answer is saved as a child of
+the edited version (`action: 'edit'`, with the request and the mark kept so **Run again** repeats it exactly).
+
+| Tool | Mark | What is sent besides the picture |
+|---|---|---|
+| Replace, Add | needed | one of 16 items or "Something else" (3–200 letters), optional material (8) and colour |
+| Remove | needed, 0.2 %–60 % of the picture | nothing |
+| Recolour | needed | a colour or one of 4 finishes, and "keep the light and shadows" |
+| Declutter | none | light tidy / full clear-out |
+| Furnish | none | minimal / standard / full, and the edited version's preset style |
+| Lighting | none | daylight / golden hour / warm evening / cool night |
+| Refine | optional | 3–300 letters of the user's own words |
+
+Marking: Brush, Box and Erase over the picture (one finger draws; a second finger drops the stroke so pinch-zoom never
+paints), brush size 5–200 px, Undo step, Clear, Invert, and the marked share in %. The mark is one byte per photo
+pixel (the Room photo `MaskHistory`), at least 0.2 % of the picture. With a mark the room goes as PNG and the mark as a
+same-size alpha PNG (transparent = edit), as OpenAI requires; without one the room goes as JPEG. The server checks
+every field per tool (unknown or extra fields are refused), validates the PNG mask (8-bit RGBA, CRC-checked, same
+size) and measures its share again.
+
+**Only the marked area changes:** with a mark, the app keeps the edited version's own pixels outside the mark and the
+AI answer inside it (`compositeInMask`), so nothing outside can drift even if the model changes it. Without a mark
+(Declutter, Furnish, Lighting, Refine without a mark) the whole picture is the AI answer; the fixed prompts ask it to
+keep walls, windows, doors and the camera, but that is a request to the model, not a guarantee.
+
+On a failure the mark stays, so the user can tap Apply again; after a success it is cleared for the next edit.
+
+**MASTER items not built in D98, with reasons:**
+- *Automatic wall/object detection for marking*: needs a segmentation model; D90 chose OpenAI only (no fal.ai), so
+  marking is by hand.
+- *Colour accuracy ΔE ≤ 10 for Recolour*: the colour is sent as a hex value in the prompt; the model is not
+  guaranteed to hit it, and we do not measure it. Said honestly here, not claimed.
+- *Material library P2 (photos of real materials)*: later; only the 8 material words are sent.
+
 ## Not built (owner: later)
 
 Accounts, cloud storage and database, credits and prices, payment, admin, emails, monthly AI cost cap, sample photos,
-real-phone tests. D98 (editing tools) follows as a separate PR.
+real-phone tests.

@@ -73,6 +73,13 @@ for(const kind of ['memory','IndexedDB (fake)'] as const){
    expect(await code(store.removeVersion(project.id,root!.id))).toBe('root');
    tick(1);expect((await store.addVersion(project.id,root!.id,choice,img(7),img(8))).version.number).toBe(3);
    expect((await store.favouriteVersion(project.id,b.version.id,true)).favourite).toBe(true);
+   // D98: an edit is a child of the version it changed, with its tool and mask; it does not change the card's kind.
+   const request={action:'remove' as const,item:null,itemText:'',material:null,colour:null,finish:null,keepLighting:true,level:null,density:null,lighting:null,text:'',style:null};
+   const edited=await store.addVersion(project.id,b.version.id,{...choice,mode:'garden'},img(9),img(10),{request,mask:Uint8Array.from([255,4])});
+   expect([edited.version.action,edited.version.parentId,edited.version.number,edited.project.mode]).toEqual(['edit',b.version.id,4,'interior']);
+   const reopened=(await store.open(project.id)).versions.find(v=>v.id===edited.version.id)!;
+   expect([reopened.edit,reopened.mask]).toEqual([request,Uint8Array.from([255,4])]);
+   expect(await code(store.addVersion(project.id,root!.id,null,img(9),img(10)))).toBe('damaged');
    expect((await store.open(project.id)).versions.find(v=>v.id===b.version.id)!.favourite).toBe(true);
   });
   it('rename (1–80), favourite, duplicate shares images; deleting the copy keeps the original\'s images',async()=>{

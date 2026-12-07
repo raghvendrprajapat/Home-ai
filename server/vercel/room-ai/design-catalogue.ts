@@ -52,6 +52,12 @@ export const STYLES: Readonly<Record<string, string>> = {
 export const CUSTOM_STYLE = 'custom';
 export const MIN_CUSTOM = 3, MAX_CUSTOM = 300;
 
+/** Free text safe inside a fixed prompt: letters, digits, spaces and a few marks; at most `max` characters. */
+export function cleanText(raw: unknown, max = MAX_CUSTOM): string {
+  if (typeof raw !== 'string') return '';
+  return raw.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ,.()'&/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+}
+
 /** The 10 moods (MASTER §4). */
 export const MOODS: Readonly<Record<string, string>> = {
   calm: 'calm and relaxing', airy: 'bright and airy', cozy: 'warm and cozy', elegant: 'elegant', playful: 'playful',

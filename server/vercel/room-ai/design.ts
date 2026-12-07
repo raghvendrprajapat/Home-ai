@@ -3,9 +3,11 @@ import type { Deps } from './guard.js';
 import { parseForm } from './http.js';
 import { aiSizeOk, imageInfo } from './images.js';
 import { EDIT_MODEL, EDIT_QUALITY, OUTPUT_COMPRESSION } from './openai.js';
-import { CUSTOM_STYLE, DESIGN_MODES, GARDEN_ELEMENTS, MAINTENANCE, MAX_CUSTOM, MAX_ELEMENTS, MIN_CUSTOM, MOODS, PALETTES, SPACES, STRICTNESS, STYLES } from './design-catalogue.js';
+import { cleanText, CUSTOM_STYLE, DESIGN_MODES, GARDEN_ELEMENTS, MAINTENANCE, MAX_CUSTOM, MAX_ELEMENTS, MIN_CUSTOM, MOODS, PALETTES, SPACES, STRICTNESS, STYLES } from './design-catalogue.js';
 import type { DesignMode, Strictness } from './design-catalogue.js';
 import { callOpenAiImage, EDIT_BODY_LIMIT, EDIT_LIMITS } from './edit.js';
+import { buildEditPrompt, checkEditForm, EDIT_ACTIONS, openAiEditDesignForm } from './design-edit.js';
+import type { EditAction } from './design-edit.js';
 
 /**
  * D95 POST /api/room-ai/design: AI Redesign of a whole photo (inside a room, the outside of a building or a garden), in
@@ -18,6 +20,8 @@ import { callOpenAiImage, EDIT_BODY_LIMIT, EDIT_LIMITS } from './edit.js';
  * The prompt is built here from fixed English words; model, quality, count (1), size and format are fixed too, so the app
  * cannot ask for a more expensive call. No mask: the whole picture is redrawn, and `strictness` says how much may change.
  * Answer: {ok: true, image: base64 JPEG, width, height}. Nothing is stored; nothing is retried.
+ * D98: with `action` = replace | add | remove | recolour | declutter | furnish | lighting | refine, the request is one
+ * edit of a design version instead (design-edit.ts); `action` absent or "design" is the design above.
  */
 export interface DesignChoice {
   readonly mode: DesignMode;
@@ -35,11 +39,7 @@ export interface DesignChoice {
 }
 export const DESIGN_MAX_PROMPT = 1600;
 
-/** Free text safe inside the fixed prompt: letters, digits, spaces and a few marks; at most `max` characters. */
-export function cleanText(raw: unknown, max = MAX_CUSTOM): string {
-  if (typeof raw !== 'string') return '';
-  return raw.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ,.()'&/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
-}
+export { cleanText } from './design-catalogue.js';
 
 const KEEP: Readonly<Record<DesignMode, Readonly<Record<Strictness, string>>>> = {
   interior: {
@@ -141,6 +141,16 @@ export function designHandler(deps: Deps) {
     };
     const form = await parseForm(bytes, request.headers.get('Content-Type'));
     if (!form) return done({ ok: false, code: 'INVALID_REQUEST' }, 400);
+    const action = form.get('action');
+    if (action !== null && action !== 'design') {
+      if (typeof action !== 'string' || !EDIT_ACTIONS.includes(action as EditAction)) return done({ ok: false, code: 'INVALID_REQUEST', reason: 'action' }, 400, { reason: 'action' });
+      const edit = await checkEditForm(form, action as EditAction);
+      if (!edit.ok) return done({ ok: false, code: 'INVALID_REQUEST', reason: edit.reason }, 400, { reason: edit.reason, action });
+      const editImage = await callOpenAiImage(deps, key, openAiEditDesignForm(edit, buildEditPrompt(edit.choice)), done);
+      if (editImage instanceof Response) return editImage;
+      deps.log('room-ai-design', { status: 200, ms: Math.round(deps.now() - started), action, masked: edit.mask ? 1 : 0, width: edit.width, height: edit.height });
+      return reply({ ok: true, image: editImage, width: edit.width, height: edit.height }, 200);
+    }
     const checked = await checkDesignForm(form);
     if (!checked.ok) return done({ ok: false, code: 'INVALID_REQUEST', reason: checked.reason }, 400, { reason: checked.reason });
     const body = openAiDesignForm(checked.room, checked.kind, checked.width, checked.height, buildDesignPrompt(checked.choice));

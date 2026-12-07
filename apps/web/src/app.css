@@ -1081,3 +1081,15 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .design-tree-row:has(input:checked){background:#e6efe8;box-shadow:inset 0 0 0 1px #315b40}
 .design-tree-row input{width:20px;height:20px;flex:none}
 @media(min-width:720px){.design-list-tools{grid-template-columns:2fr 1fr}.design-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* D98 AI Redesign: edit a version (tools, marking canvas over the picture, brush bar). */
+.design-edit{display:grid;gap:10px;padding:12px;border:1px solid #cfdad1;border-radius:12px;background:#f7faf7}
+.design-edit .design-note-field input{font:inherit;font-weight:400;min-height:44px;padding:0 12px;border:1px solid #cfdad1;border-radius:12px}
+.design-mask-frame{touch-action:pinch-zoom}
+.design-mask{position:absolute;inset:0;width:100%;height:100%;touch-action:pinch-zoom;cursor:crosshair}
+.design-box-preview{position:absolute;border:2px dashed #e95420;background:rgba(233,84,32,.18);pointer-events:none}
+.design-paint{display:grid;gap:8px}
+.design-paint input[type=range]{width:100%;min-height:44px}
+.design-check,.design-colour{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:600;color:#355343}
+.design-check input{width:20px;height:20px;flex:none}
+.design-colour input{width:56px;height:40px;padding:0;border:1px solid #cfdad1;border-radius:8px;background:#fff}
+.design-paint .design-actions button{flex:1 1 0;min-width:0;padding-inline:8px}
