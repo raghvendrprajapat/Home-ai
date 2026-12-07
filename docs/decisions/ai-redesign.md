@@ -1,4 +1,4 @@
-# AI Redesign: choices, photo rules, comparison, device projects and editing (D95–D99)
+# AI Redesign: choices, photo rules, comparison, device projects and editing (D95–D100)
 
 Owner brief: the attached MASTER session-2 prompt (an AI home-design redesign product), added as the third start-screen
 section under D95. D96 (owner, 2026-12-07: "बैच 1 से बैच 3 तक तीनों कंप्लीट करो", with "Payment, database, storage,
@@ -117,6 +117,24 @@ also names fal.ai and SAM 2.
 Honest limits: SAM 2 finds the **surface under the finger**, not "all walls" by itself; two walls need two taps. Each
 tap is one fal.ai call; its price is not verified (D86 used an estimate of US$0.01). No live fal call was made by
 Claude; the browser tests use a stand-in answer.
+
+## D100: drop, turn and crop the photo (MASTER §3.2; owner "Continue", 2026-12-07, Batch 4)
+
+- **Drop:** on a computer a photo can be dropped on step 1; it goes through exactly the same checks as a chosen one
+  (type, 25 MB, short side ≥ 512 px, ≤ 3 : 1). The hint shows only with a mouse.
+- **Turn left / right and Crop**, before the first design only (every version is tied to the photo afterwards). The
+  crop is a dragged rectangle on the photo; "Use this part" is enabled only while the part still follows the photo
+  rules (short side ≥ 512 px of the working photo, ≤ 3 : 1). Turning and cropping change the working pixels on the
+  device (`PhotoTools.tsx`); nothing is uploaded.
+- Limits, said plainly: the working photo is at most 1536 × 1024, so a small photo (for example 768 × 512) cannot be
+  cropped at all; the camera is the phone's own picker (no in-app camera).
+- **Encoding fix (found by the D100 browser test):** after a turn, Chrome's `canvas.toBlob` (and
+  `OffscreenCanvas.convertToBlob`) waited 1.0 s or 5.0 s before encoding: it is scheduled for an idle moment with a
+  fallback. Measured: 5 of 8 runs over the test's 5 s limit; the same encode with `toDataURL` took about 16 ms. The
+  shared `toBlob` in `visualizer/result-export.ts` now encodes synchronously and builds the Blob from the data URL, so
+  every photo encode (Room photo, AI test mode, AI Redesign) starts at once. After the fix: D100 6/6 and the D92 tap
+  test 4/4 on repeat. Not checked on a real phone; there the synchronous encode holds the screen while it runs (its length
+  on a budget phone is not measured yet).
 
 ## Not built (owner: later)
 

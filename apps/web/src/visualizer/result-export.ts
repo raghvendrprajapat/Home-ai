@@ -11,10 +11,20 @@ import type {Pixels} from './photo-prep';
 export type SaveOutcome='requested'|'verified'|'cancelled'|'failed'|'shared';
 export const RESULT_JPEG_QUALITY=.9;
 
-export const toBlob=(canvas:HTMLCanvasElement,type:string,quality?:number)=>new Promise<Blob>((resolve,reject)=>{
- const timer=setTimeout(()=>reject(new Error('image-timeout')),8000);
- try{canvas.toBlob(b=>{clearTimeout(timer);if(b&&b.size>0)resolve(b);else reject(new Error('image-encode'));},type,quality);}catch(e){clearTimeout(timer);reject(e);}
-});
+/**
+ * Encodes a canvas now. D100: Chrome schedules `canvas.toBlob` (and `OffscreenCanvas.convertToBlob`) for an idle moment
+ * and, when none comes, only starts after a 1 s or 5 s fallback; turning a photo measured 1.0 s or 5.0 s in the browser
+ * tests while the same encode via `toDataURL` took about 16 ms. So the picture is encoded synchronously and the
+ * data URL is turned into a Blob. A browser that cannot write `type` returns PNG instead, which is refused here.
+ */
+export async function toBlob(canvas:HTMLCanvasElement,type:string,quality?:number):Promise<Blob>{
+ const url=canvas.toDataURL(type,quality),comma=url.indexOf(',');
+ if(!url.startsWith(`data:${type};base64,`)||comma<0)throw new Error('image-encode');
+ const text=atob(url.slice(comma+1)),bytes=new Uint8Array(text.length);
+ for(let i=0;i<text.length;i++)bytes[i]=text.charCodeAt(i);
+ if(!bytes.length)throw new Error('image-encode');
+ return new Blob([bytes],{type});
+}
 /** Encodes pixels as JPEG or PNG, optionally with a corner label. */
 export async function encodeResult(pixels:Pixels,type:'image/jpeg'|'image/png',label?:string):Promise<Blob>{
  const canvas=document.createElement('canvas');canvas.width=pixels.width;canvas.height=pixels.height;

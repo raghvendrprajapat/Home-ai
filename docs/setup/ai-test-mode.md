@@ -100,7 +100,8 @@ AI Redesign uses the same settings (`OPENAI_API_KEY`, `AI_ACCESS_CODE`, `VITE_RO
 in Vercel. The status page shows `"canRedesign": true` when they are found.
 
 1. On the start screen tap **Open AI Redesign**.
-2. **Choose photo** (a room, the front of a house, or a garden). JPG, PNG, WebP or HEIC, up to 25 MB, and not tiny
+2. **Choose photo** (a room, the front of a house, or a garden; on a computer you can also drop it on step 1). Before the
+   first design you can **Turn left / Turn right** or **Crop** it. JPG, PNG, WebP or HEIC, up to 25 MB, and not tiny
    (the short side must be at least 512 pixels). iPhone HEIC photos may not open in Chrome; then share them as JPG.
 3. Pick what it is (Inside a room / Outside of a building / Garden or outdoor space) and the type. For a garden you can
    also tick up to 6 things to include and a care level. Pick a **Style** (or **My own style** and write 3–300

@@ -259,6 +259,40 @@ test('D99 (phone 360x800): Tap (AI) asks SAM 2 for the tapped surface and adds i
   expect(parts.map(p => p.name)).toEqual(['room', 'mask', 'action', 'colour', 'keepLighting']);
 });
 
+test('D100 (desktop 1280x800): drop a photo on step 1, turn it, crop it; the design request carries the cropped photo', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
+  await openRedesign(page);
+  const red = await picture(page, 'ai'), seen = await fakeDesign(page, () => ({ status: 200, body: { ok: true, image: red.toString('base64'), width: AIW, height: AIH } }));
+  await expect(page.getByText('On a computer you can also drop a photo here.', { exact: true })).toHaveCount(1); // shown only with a mouse (CSS hover + fine pointer)
+  // A real drop: a 1536 × 1024 PNG in a DataTransfer, dispatched on the photo step.
+  const step = page.getByTestId('design-photo-step');
+  const transfer = await page.evaluateHandle(async () => {
+    const c = document.createElement('canvas'); c.width = 1536; c.height = 1024; const g = c.getContext('2d')!; g.fillStyle = 'rgb(128,128,128)'; g.fillRect(0, 0, 1536, 1024);
+    const blob = await new Promise<Blob>(done => c.toBlob(b => done(b!), 'image/png'));
+    const data = new DataTransfer(); data.items.add(new File([blob], 'room.png', { type: 'image/png' })); return data;
+  });
+  await step.dispatchEvent('dragover', { dataTransfer: transfer });
+  await step.dispatchEvent('drop', { dataTransfer: transfer });
+  await expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Turn right', exact: true }).click();
+  await expect.poll(() => page.getByRole('img', { name: 'Your photo' }).evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1024, 1536]);
+  await page.getByRole('button', { name: 'Turn left', exact: true }).click();
+  await page.getByRole('button', { name: 'Crop', exact: true }).click();
+  const area = page.getByTestId('design-crop-area'); const box = (await area.boundingBox())!;
+  // The middle 60 % × 60 %: 922 × 614 px of 1536 × 1024 (rounded to whole pixels).
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .2); await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .8, box.y + box.height * .8, { steps: 5 }); await page.mouse.up();
+  await expect(page.getByTestId('design-crop-note')).toHaveText(/^Keeps 92[0-3] × 61[2-6] pixels\.$/);
+  await page.getByRole('button', { name: 'Use this part', exact: true }).click();
+  await expect.poll(() => page.getByRole('img', { name: 'Your photo' }).evaluate((img: HTMLImageElement) => Math.abs(img.naturalWidth / img.naturalHeight - 1.5) < .01)).toBe(true);
+  await page.getByRole('button', { name: 'Make design', exact: true }).click();
+  await expect(page.getByTestId('design-result')).toBeVisible();
+  // aiSize(922, 614) = 992 × 672 (scaled up to the OpenAI minimum, like 768 × 512).
+  expect(jpegSize(seen[0]!.parts[0]!.data)).toEqual([AIW, AIH]);
+  await expect(page.getByRole('button', { name: 'Crop', exact: true })).toHaveCount(0);
+});
+
 test('D95: a server that is not set up shows the same honest message as AI preview, and nothing is retried', async ({ page }) => {
   await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
   await openRedesign(page);
