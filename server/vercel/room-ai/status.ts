@@ -5,6 +5,7 @@ import { MIN_CODE_LENGTH } from './guard.js';
  * present on THIS deployment (found / MISSING), never a value, a length or any part of a key or the access code, and which
  * Vercel environment the deployment runs in. It cannot spend money and calls no provider. It cannot tell whether
  * OpenAI or fal would accept a key (wrong key, no credit): only a real AI preview shows that.
+ * D95: `canRedesign` (AI Redesign) needs the same two settings as an AI preview (OpenAI key + access code).
  */
 export interface StatusEnv {
   readonly OPENAI_API_KEY?: string | undefined;
@@ -25,7 +26,7 @@ export function statusReport(env: StatusEnv) {
   if (accessCode !== 'found') todo.push(`Set AI_ACCESS_CODE (at least ${MIN_CODE_LENGTH} characters) in Vercel Settings > Environment Variables.`);
   if (todo.length) todo.push(where === 'preview' ? 'This is a Preview deployment: tick Preview (not only Production) for each variable, or open the Production address.' : 'After saving, open Deployments and Redeploy: a deployment only sees the settings that existed when it was built.');
   const codeOk = accessCode === 'found';
-  return { ok: true, deployment: where, openaiKey, falKey, accessCode, canMakeAiPreview: openaiKey === 'found' && codeOk, canTapToSelect: falKey === 'found' && codeOk, todo };
+  return { ok: true, deployment: where, openaiKey, falKey, accessCode, canMakeAiPreview: openaiKey === 'found' && codeOk, canRedesign: openaiKey === 'found' && codeOk, canTapToSelect: falKey === 'found' && codeOk, todo };
 }
 
 export function statusHandler(env: () => StatusEnv): (request: Request) => Response {

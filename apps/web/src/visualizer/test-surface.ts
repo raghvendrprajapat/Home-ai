@@ -96,8 +96,8 @@ export interface TestAi {
  segment(photo:Pixels,point:readonly [number,number],signal:AbortSignal):Promise<{box:DirtyRect;data:Uint8Array}|null>;
 }
 
-/** Sends one request with a time limit joined to the caller's cancel; maps every failure to a TestAiError. */
-async function send(transport:Transport,url:string,form:FormData,code:string,signal:AbortSignal,ms:number,onUpload?:(fraction:number)=>void):Promise<Record<string,unknown>>{
+/** Sends one request with a time limit joined to the caller's cancel; maps every failure to a TestAiError. Also used by D95 AI Redesign. */
+export async function send(transport:Transport,url:string,form:FormData,code:string,signal:AbortSignal,ms:number,onUpload?:(fraction:number)=>void):Promise<Record<string,unknown>>{
  const controller=new AbortController();let timedOut=false;
  const timer=setTimeout(()=>{timedOut=true;controller.abort();},ms),stop=()=>controller.abort();
  signal.addEventListener('abort',stop,{once:true});

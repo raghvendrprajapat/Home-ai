@@ -8,16 +8,16 @@ const get = (env: Parameters<typeof statusHandler>[0], method = 'GET') => status
 
 describe('status page', () => {
   it('everything set on production: both features usable, nothing left to do', () => {
-    expect(statusReport(all)).toEqual({ ok: true, deployment: 'production', openaiKey: 'found', falKey: 'found', accessCode: 'found', canMakeAiPreview: true, canTapToSelect: true, todo: [] });
+    expect(statusReport(all)).toEqual({ ok: true, deployment: 'production', openaiKey: 'found', falKey: 'found', accessCode: 'found', canMakeAiPreview: true, canRedesign: true, canTapToSelect: true, todo: [] });
   });
   it('nothing set: every setting MISSING and a to-do for each, then the redeploy hint', () => {
     const report = statusReport({});
-    expect(report).toMatchObject({ deployment: 'unknown', openaiKey: 'MISSING', falKey: 'MISSING', accessCode: 'MISSING', canMakeAiPreview: false, canTapToSelect: false });
+    expect(report).toMatchObject({ deployment: 'unknown', openaiKey: 'MISSING', falKey: 'MISSING', accessCode: 'MISSING', canMakeAiPreview: false, canRedesign: false, canTapToSelect: false });
     expect(report.todo).toHaveLength(4);
     expect(report.todo[3]).toContain('Redeploy');
   });
   it('only the fal key missing: AI preview works, tap to select does not (the screenshot case)', () => {
-    expect(statusReport({ ...all, FAL_KEY: undefined })).toMatchObject({ falKey: 'MISSING', openaiKey: 'found', canMakeAiPreview: true, canTapToSelect: false });
+    expect(statusReport({ ...all, FAL_KEY: undefined })).toMatchObject({ falKey: 'MISSING', openaiKey: 'found', canMakeAiPreview: true, canRedesign: true, canTapToSelect: false });
   });
   it('a blank value counts as missing, like the real check (it trims)', () => {
     expect(statusReport({ ...all, FAL_KEY: '   ' }).falKey).toBe('MISSING');

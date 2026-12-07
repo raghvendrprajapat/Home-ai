@@ -35,3 +35,5 @@ export const browserTestCodec:TestCodec={
  jpeg:(pixels,quality)=>encodeScaled(pixels,pixels.width,pixels.height,'image/jpeg',quality),
  decode:decodeScaled,
 };
+/** D95 AI Redesign: the photo as JPEG stretched to the AI size (no mask, so JPEG is fine and much smaller than PNG). */
+export const scaledJpeg=(pixels:Pixels,width:number,height:number,quality:number):Promise<Blob>=>encodeScaled(pixels,width,height,'image/jpeg',quality);

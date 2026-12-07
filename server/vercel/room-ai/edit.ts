@@ -55,6 +55,26 @@ export async function checkEditForm(form: FormData): Promise<EditChecked> {
     width: roomInfo.width, height: roomInfo.height, room, mask, references };
 }
 
+type Done = (body: { readonly ok: false; readonly code: string; readonly reason?: string }, status: number, extra?: Record<string, string | number>) => Response;
+/**
+ * One call to OpenAI's image edit endpoint and the checks on its answer, shared by /edit and /design (D95): a time limit,
+ * provider errors mapped to the app's codes, and the image must be plain base64 of a JPEG under RESULT_LIMIT.
+ * Returns the base64 JPEG, or the error Response already logged by `done`. Never retried.
+ */
+export async function callOpenAiImage(deps: Deps, key: string, body: FormData, done: Done): Promise<string | Response> {
+  let response: Response;
+  try { response = await fetchWithTimeout(deps.fetch, OPENAI_EDIT_URL, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body }, EDIT_TIMEOUT_MS); }
+  catch (error) { return isTimeout(error) ? done({ ok: false, code: 'TIMEOUT' }, 504) : done({ ok: false, code: 'PROVIDER_FAILED' }, 502, { provider: 'unreachable' }); }
+  const answer = await readJson(response, 8_000_000);
+  if (!response.ok) { const mapped = mapOpenAiError(response.status, answer); return done({ ok: false, code: mapped.code }, mapped.status, { provider: mapped.providerCode, providerStatus: response.status }); }
+  const b64 = (answer as { data?: { b64_json?: unknown }[] } | null)?.data?.[0]?.b64_json;
+  if (typeof b64 !== 'string' || b64.length > Math.ceil(RESULT_LIMIT / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return done({ ok: false, code: 'PROVIDER_FAILED' }, 502, { provider: 'no image' });
+  let head: Uint8Array;
+  try { head = Uint8Array.from(atob(b64.slice(0, 64)), c => c.charCodeAt(0)); } catch { return done({ ok: false, code: 'PROVIDER_FAILED' }, 502, { provider: 'bad image' }); }
+  if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return done({ ok: false, code: 'PROVIDER_FAILED' }, 502, { provider: 'not jpeg' });
+  return b64;
+}
+
 export function editHandler(deps: Deps) {
   return async (request: Request): Promise<Response> => {
     const started = deps.now(), passed = await gate(request, deps, 'openai', EDIT_BODY_LIMIT);
@@ -69,18 +89,10 @@ export function editHandler(deps: Deps) {
     if (!checked.ok) return done({ ok: false, code: 'INVALID_REQUEST', reason: checked.reason }, 400, { reason: checked.reason });
     const prompt = buildPrompt(checked.material, checked.surface, checked.references.length);
     const body = openAiEditForm({ room: checked.room, mask: checked.mask, references: checked.references, width: checked.width, height: checked.height }, prompt);
-    let response: Response;
-    try { response = await fetchWithTimeout(deps.fetch, OPENAI_EDIT_URL, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body }, EDIT_TIMEOUT_MS); }
-    catch (error) { return isTimeout(error) ? done({ ok: false, code: 'TIMEOUT' }, 504) : done({ ok: false, code: 'PROVIDER_FAILED' }, 502, { provider: 'unreachable' }); }
-    const answer = await readJson(response, 8_000_000);
-    if (!response.ok) { const mapped = mapOpenAiError(response.status, answer); return done({ ok: false, code: mapped.code }, mapped.status, { provider: mapped.providerCode, providerStatus: response.status }); }
-    const b64 = (answer as { data?: { b64_json?: unknown }[] } | null)?.data?.[0]?.b64_json;
-    if (typeof b64 !== 'string' || b64.length > Math.ceil(RESULT_LIMIT / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return done({ ok: false, code: 'PROVIDER_FAILED' }, 502, { provider: 'no image' });
-    let head: Uint8Array;
-    try { head = Uint8Array.from(atob(b64.slice(0, 64)), c => c.charCodeAt(0)); } catch { return done({ ok: false, code: 'PROVIDER_FAILED' }, 502, { provider: 'bad image' }); }
-    if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return done({ ok: false, code: 'PROVIDER_FAILED' }, 502, { provider: 'not jpeg' });
+    const image = await callOpenAiImage(deps, key, body, done);
+    if (image instanceof Response) return image;
     deps.log('room-ai-edit', { status: 200, ms: Math.round(deps.now() - started), references: checked.references.length, width: checked.width, height: checked.height });
-    return reply({ ok: true, image: b64, width: checked.width, height: checked.height }, 200);
+    return reply({ ok: true, image, width: checked.width, height: checked.height }, 200);
   };
 }
 /** The handler as deployed: real environment, global fetch, per-instance limits. */

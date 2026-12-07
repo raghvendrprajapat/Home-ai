@@ -94,6 +94,22 @@ password manager. **Keep it to yourself** (do not send it to anyone). If you thi
 10. Check the cost after the first previews: OpenAI → **Usage**; fal → **Usage/Billing**. Tell Claude roughly what one
     preview cost, so the plan for customer credits uses real numbers.
 
+### 6b. Try AI Redesign (D95, the third card on the start screen)
+
+AI Redesign uses the same settings (`OPENAI_API_KEY`, `AI_ACCESS_CODE`, `VITE_ROOM_AI_TEST_MODE=1`); nothing new to add
+in Vercel. The status page shows `"canRedesign": true` when they are found.
+
+1. On the start screen tap **Open AI Redesign**.
+2. **Choose photo** (a room, the front of a house, or a garden/terrace).
+3. Pick what it is (Inside a room / Outside of a building / Garden or terrace), the type, a **Style**, and if you like a
+   mood, colours and "How much should change?". You may type a short extra wish (up to 120 letters).
+4. Tap **Make design**. The first time it asks for your private AI code and shows the "Before you use AI" box.
+5. Wait (up to about 2 minutes). The result shows **Before / After**: drag the circle to compare.
+6. **Make another version** makes one more paid picture with your current choices; up to 6 versions stay while the
+   screen is open. **Save image** downloads the one shown.
+7. Each tap of **Make design** is ONE OpenAI image call, paid from your OpenAI account. Check OpenAI → **Usage** after
+   the first few and tell Claude roughly what one cost.
+
 ## 7. Android app (only when you want AI in the Android test app)
 
 The Android app has no server of its own, so its build needs two **public** values (they are not secret, you may share
@@ -113,7 +129,7 @@ calls from `https://localhost`; the server already allows that address.
 
 - GharPlan's server does not store photos. OpenAI may keep request data up to 30 days for abuse checks (it says it does
   not train on it); fal is asked to delete the uploaded photo after 1 hour.
-- The server limits (6 previews a minute, 30 taps a minute, 10 wrong codes in 10 minutes) are only a speed bump: Vercel
+- The server limits (6 previews a minute, and separately 6 AI Redesign pictures a minute, 30 taps a minute, 10 wrong codes in 10 minutes) are only a speed bump: Vercel
   may run several copies of the server. Your OpenAI/fal budget limits are the real limit.
 - The privacy page is not updated yet (your decision: only when the app goes live). AI test mode is for your own
   testing only, not for customers.
