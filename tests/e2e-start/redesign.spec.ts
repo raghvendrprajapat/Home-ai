@@ -140,6 +140,45 @@ test('D96: garden: optional type, up to 6 elements and a care level are sent; a 
   expect([field('mode'), field('space'), field('elements'), field('maintenance')]).toEqual(['garden', 'rooftop', 'lawn,trees,seating,lighting,path,pergola', 'low']);
 });
 
+test('D97 (phone 360x800): designs are kept on the device: reload shows My designs; open, 2 pictures, delete with Undo', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
+  await openRedesign(page);
+  const result = await picture(page, 'ai'), seen = await fakeDesign(page, () => ({ status: 200, body: { ok: true, image: result.toString('base64'), width: AIW, height: AIH } }));
+  await page.getByTestId('design-file').setInputFiles({ name: 'room.png', mimeType: 'image/png', buffer: await picture(page, 'room') });
+  await page.getByText('Bedroom', { exact: true }).click();
+  await page.getByRole('button', { name: 'Make design', exact: true }).click();
+  await expect(page.getByTestId('design-result')).toBeVisible();
+  await expect(page.getByTestId('design-project-name')).toHaveText(/^Bedroom · /);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'What would you like to do?', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Open AI Redesign', exact: true }).click();
+  const list = page.getByTestId('design-list');
+  await expect(list.getByTestId('design-card')).toHaveCount(1);
+  await expect(list.getByTestId('design-card')).toContainText('Versions: 2');
+  // The cover is the newest version's thumbnail, really decoded (240 × 160 for a 3 : 2 photo).
+  await expect.poll(() => list.getByTestId('design-card').locator('img').evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([240, 160]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await list.getByRole('button', { name: /^Open Bedroom · / }).click();
+  await expect(page.getByTestId('design-result')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Version 1: Modern' })).toBeChecked();
+  // The reopened photo is decoded from the device copy and sent at the same AI size.
+  await page.getByRole('group', { name: 'How many pictures' }).getByText('2', { exact: true }).click();
+  await expect(page.getByText('2 pictures = 2 separate paid AI calls.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Make another version', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Version 3: Modern' })).toBeChecked();
+  expect(seen).toHaveLength(3);
+  expect(jpegSize(seen[2]!.parts[0]!.data)).toEqual([AIW, AIH]);
+  await page.getByRole('button', { name: 'My designs', exact: true }).click();
+  await expect(list.getByTestId('design-card')).toContainText('Versions: 4');
+  await list.getByRole('button', { name: 'Delete', exact: true }).click();
+  await list.getByRole('button', { name: 'Yes, delete', exact: true }).click();
+  await expect(page.getByTestId('design-undo')).toBeVisible();
+  await expect(list.getByTestId('design-card')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(list.getByTestId('design-card')).toHaveCount(1);
+});
+
 test('D95: a server that is not set up shows the same honest message as AI preview, and nothing is retried', async ({ page }) => {
   await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
   await openRedesign(page);

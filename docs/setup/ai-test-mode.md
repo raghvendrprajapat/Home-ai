@@ -108,8 +108,11 @@ in Vercel. The status page shows `"canRedesign": true` when they are found.
 4. Tap **Make design**. The first time it asks for your private AI code and shows the "Before you use AI" box.
 5. Wait (up to about 2 minutes). The result shows **Before / After**: drag the circle to compare, or pick **Side by
    side**, or tap **Full screen** (Close or the Back/Escape key leaves it).
-6. **Make another version** makes one more paid picture with your current choices; up to 6 versions stay while the
-   screen is open. **Save image** downloads the one shown.
+6. **Make another version** makes one more paid picture with your current choices. Before tapping you can pick **How
+   many pictures** (1–4); each picture is a separate paid call. **Run again** repeats the shown version's choices.
+   Every picture is kept on this phone under **My designs** (up to 10 designs, 500 versions each), also after closing
+   the app. There you can search, rename, copy, star and delete (with 10 seconds to Undo). **Save image** downloads
+   the version shown.
 7. Each tap of **Make design** is ONE OpenAI image call, paid from your OpenAI account. Check OpenAI → **Usage** after
    the first few and tell Claude roughly what one cost.
 

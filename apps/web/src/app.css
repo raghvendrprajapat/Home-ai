@@ -1051,3 +1051,33 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .design-fullscreen .design-side-item figcaption{color:#ddd}
 .design-full-close{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;z-index:2}
 @media(min-width:600px){.design-side{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* D97 AI Redesign: "My designs" on this device (cards, inline confirm and Undo) and the version tree. */
+.design-project-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.design-project-name{margin:0;font-weight:600;color:#1f3c2c;overflow-wrap:anywhere}
+.design-list-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.design-list-head h2 small{font-weight:400;font-size:14px;color:#5b6a62}
+.design-list-head .primary-button{display:inline-flex;align-items:center;gap:8px}
+.design-list-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.design-search{display:grid;gap:4px;font-size:14px;font-weight:600;color:#355343}
+.design-search input,.design-search select,.design-inline input{font:inherit;font-weight:400;min-height:44px;padding:0 12px;border:1px solid #cfdad1;border-radius:12px;background:#fff;min-width:0}
+.design-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0;padding:0;list-style:none}
+.design-card{display:grid;gap:8px;padding:10px;border:1px solid #dbe3dc;border-radius:14px;background:#fbfcfa;min-width:0}
+.design-card-open{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:72px;padding:0;border:0;background:none;text-align:left;cursor:pointer}
+.design-card-open img,.design-card-blank{display:block;width:96px;height:72px;object-fit:cover;border-radius:10px;background:#e5ebe4}
+.design-card-text{display:grid;gap:2px;min-width:0}.design-card-text strong{overflow-wrap:anywhere}.design-card-text small{color:#5b6a62;font-size:13px}
+.design-card-actions{display:flex;flex-wrap:wrap;gap:6px}
+.design-card-actions button{display:inline-flex;align-items:center;gap:4px;flex:1 1 auto;justify-content:center}
+[aria-pressed="true"] .icon path{fill:currentColor}
+.design-inline{display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding:10px;border:1px solid #e6c98f;border-radius:12px;background:#fffaf0}
+.design-inline p{width:100%;margin:0}
+.design-inline label{display:grid;gap:4px;flex:1 1 200px;font-size:14px;font-weight:600;color:#355343}
+.design-danger{background:#9b2c1f;border-color:#9b2c1f}
+.design-undo{margin:0;padding:10px 12px;border-radius:12px;background:#263c31;color:#fff}
+.design-undo .design-link{color:#fff;min-height:44px}
+.design-empty h3{margin:0 0 6px;font-size:17px}.design-empty ol{margin:0;padding-left:22px;display:grid;gap:4px;color:#3e5247}
+.design-tree{display:grid;gap:4px;margin:0;padding:0;border:0;min-width:0}
+.design-tree-row{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 8px;border-radius:10px;cursor:pointer}
+.design-tree-row img,.design-tree-blank{flex:none;width:56px;height:42px;object-fit:cover;border-radius:6px;background:#e5ebe4}
+.design-tree-row:has(input:checked){background:#e6efe8;box-shadow:inset 0 0 0 1px #315b40}
+.design-tree-row input{width:20px;height:20px;flex:none}
+@media(min-width:720px){.design-list-tools{grid-template-columns:2fr 1fr}.design-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}

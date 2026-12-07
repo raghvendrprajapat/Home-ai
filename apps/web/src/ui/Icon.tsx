@@ -12,6 +12,7 @@ const paths={
  undo:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
  redo:'M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13',
  export:'M12 3v12M7 10l5 5 5-5M5 21h14',
+ star:'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z',
 } as const;
 export type IconName=keyof typeof paths;
 export function Icon({name}:{name:IconName}){
