@@ -1,4 +1,4 @@
-# AI Redesign: choices, photo rules and comparison (D95, D96)
+# AI Redesign: choices, photo rules, comparison and device projects (D95–D97)
 
 Owner brief: the attached MASTER session-2 prompt (an AI home-design redesign product), added as the third start-screen
 section under D95. D96 (owner, 2026-12-07: "बैच 1 से बैच 3 तक तीनों कंप्लीट करो", with "Payment, database, storage,
@@ -44,7 +44,30 @@ MASTER values. Claude Code builder; Claude-authored tests, not independent fixtu
 - **Prompt length:** at most 1600 characters (`DESIGN_MAX_PROMPT`); a fast-check property test checks random choice combinations
   with a 300-character custom style stays under it.
 
+## D97: designs kept on this device (MASTER §3.3 Run again, §3.4 versions, §3.5 projects)
+
+The owner said accounts, database and storage come later, so projects live only in this browser or app, in their own
+IndexedDB database `gharplan-redesign` (`apps/web/src/redesign/design-projects.ts`), separate from drawings and Room
+photo sessions. Nothing is uploaded except the AI call itself.
+
+| MASTER rule | D97 on the device |
+|---|---|
+| Project created on the first upload, named "<type> · <date>" | created just before the first paid call (the type is known then); a photo that never gets a design is not kept |
+| Rename 1–80, duplicate (copy-on-write), favourite | same; images are immutable records shared by id, so Duplicate copies only the small records |
+| Delete with in-page confirmation and a 10 s Undo; purge ≤ 30 days | same confirmation and Undo; removed for good after 10 s, or when the list is next shown, or when a new design is started |
+| Dashboard: search, sort recent/name, filter by mode, cards, empty state with a 3-step guide | same; "balance, plan and running jobs" wait for accounts and credits |
+| Free ≤ 10 projects, ≤ 500 versions per project | same numbers, checked **before** any paid call |
+| Version tree; open any version; branch; delete re-parents | same; the photo is the root and cannot be deleted |
+| Run again: same parameters, sibling version | same; OpenAI gives a new picture each call, but we cannot set a seed, so "never byte-identical" is likely, not guaranteed |
+| Variants Free 1, Starter ≤ 2, Pro ≤ 4 | a 1–4 choice; each picture is a separate paid call, one after the other; plans are not decided yet |
+| Partial success charges only successes | pictures already made are kept and the page says "2 of 3 pictures were made and kept" |
+
+Where the browser cannot keep data (no IndexedDB, some private modes) the page works from memory and says designs will
+be lost on leaving. A picture is stored at the photo's frame size label (it is always shown stretched over the photo,
+as in D95) with a thumbnail of at most 240 px. Risk: if the device storage is full after a paid call, that picture
+cannot be saved; the page shows the "no space left" message.
+
 ## Not built (owner: later)
 
 Accounts, cloud storage and database, credits and prices, payment, admin, emails, monthly AI cost cap, sample photos,
-real-phone tests. D97 (projects and versions saved on the device) and D98 (editing tools) follow as separate PRs.
+real-phone tests. D98 (editing tools) follows as a separate PR.

@@ -1,5 +1,5 @@
 import {Capacitor} from '@capacitor/core';
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {ChangeEvent,ReactNode} from 'react';
 import {message} from '../i18n/messages';
 import type {Locale,MessageKey} from '../i18n/messages';
@@ -21,13 +21,17 @@ import type {TestAiProblem,TestPhase} from '../visualizer/test-surface';
 import {CUSTOM_STYLE,GARDEN_ELEMENTS,MAINTENANCE,MAX_CUSTOM,MAX_ELEMENTS,MAX_PHOTO_MB,MIN_CUSTOM,MIN_SHORT_EDGE,MODES,MOODS,PALETTES,PHOTO_TYPES,pick,SPACES,STRICTNESS,STYLES} from './catalogue';
 import type {DesignMode,Strictness} from './catalogue';
 import {createRedesignAi} from './redesign-client';
+import {DesignList} from './DesignList';
+import {defaultName,DesignProjects,DesignStoreError,MAX_PROJECT_VERSIONS,MAX_PROJECTS,MemoryDesignPort,openDesignProjects,treeOrder} from './design-projects';
+import type {DesignProject,DesignVersion,StoreProblem} from './design-projects';
 import type {DesignChoice,RedesignAi} from './redesign-client';
 
 /**
  * D95 AI Redesign, the third section of the start screen: one photo (a room, the outside of a building or a garden), a
  * few clear choices, then one AI picture per tap of "Make design", shown before/after over the same frame. Works only
  * in AI test mode (owner's private code, consent first); without it the choices are visible but nothing can be sent.
- * Versions live only in this screen's memory (at most 6); nothing is uploaded except on "Make design".
+ * D97: designs are kept on this device as projects with a version tree (design-projects.ts); nothing is uploaded except
+ * on "Make design" or "Run again".
  */
 export function RedesignPage({onHome}:{onHome():void}){
  const ui=useUi(),t=(key:MessageKey)=>message(ui.locale,key as 'brandName'); // plain keys only
@@ -35,20 +39,38 @@ export function RedesignPage({onHome}:{onHome():void}){
   const config=testModeConfig(import.meta.env,Capacitor.isNativePlatform(),location.origin);
   return config?createRedesignAi({base:config.base,jpeg:scaledJpeg,transport:xhrTransport,code:loadCode}):null;
  },[]);
+ // D97: the list of designs when there are any, otherwise straight to a new design.
+ const [store,setStore]=useState<DesignProjects|null>(null),[screen,setScreen]=useState<{kind:'list'}|{kind:'edit';id:string|null;n:number}|null>(null);
+ useEffect(()=>{
+  let live=true;
+  void openDesignProjects().then(async opened=>{const n=await opened.count().catch(()=>0);if(live){setStore(opened);setScreen(n?{kind:'list'}:{kind:'edit',id:null,n:0});}});
+  return ()=>{live=false;};
+ },[]);
+ const edit=(id:string|null)=>setScreen(previous=>({kind:'edit',id,n:(previous?.kind==='edit'?previous.n:0)+1}));
  return <main className="section-page design-page" data-section="redesign">
   <header className="section-bar">
    <button type="button" className="home-button" aria-label={t('homeBackLabel')} onClick={onHome}><Icon name="home"/><span>{t('homeBack')}</span></button>
    <h1>{t('startDesignTitle')}</h1>
    <LanguageToggle/>
   </header>
-  <RedesignView locale={ui.locale} ai={ai}/>
+  {store&&screen&&(screen.kind==='list'
+   ?<div className="section-body design-body"><DesignList locale={ui.locale} store={store} onOpen={edit} onNew={()=>edit(null)}/></div>
+   :<RedesignView key={screen.n} locale={ui.locale} ai={ai} store={store} projectId={screen.id} onList={()=>setScreen({kind:'list'})}/>)}
  </main>;
 }
 
-type Version={readonly id:number;readonly url:string;readonly blob:Blob;readonly style:string};
-type Note={kind:'problem';code:TestAiProblem}|{kind:'text';key:MessageKey}|{kind:'saved';outcome:SaveOutcome};
+type Note={kind:'problem';code:TestAiProblem}|{kind:'text';key:MessageKey}|{kind:'saved';outcome:SaveOutcome}|{kind:'store';code:StoreProblem};
 type DesignPhotoProblem=PhotoProblem|'shape';
-export const MAX_VERSIONS=6;
+export const MAX_COUNT=4;
+const bytes=async(blob:Blob)=>new Uint8Array(await blob.arrayBuffer());
+/** A thumbnail's size: the long side at most 240 px, the same shape. */
+export function thumbSize(width:number,height:number):{width:number;height:number}{
+ const scale=Math.min(1,240/Math.max(width,height));return {width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))};
+}
+async function browserThumb(image:Blob,width:number,height:number):Promise<Blob>{
+ const size=thumbSize(width,height),pixels=await browserTestCodec.decode(image,size.width,size.height);
+ return scaledJpeg(pixels,size.width,size.height,.8);
+}
 const objectUrl=(blob:Blob)=>typeof URL.createObjectURL==='function'?URL.createObjectURL(blob):'';
 const revoke=(url:string)=>{if(url&&typeof URL.revokeObjectURL==='function')URL.revokeObjectURL(url);};
 /** Saves or shares one version at the photo's own size (the AI answer is stretched back), with the preview label. */
@@ -67,9 +89,17 @@ const LIMITS:PhotoLimits={maxBytes:MAX_PHOTO_MB*1024*1024,minShort:MIN_SHORT_EDG
 export interface RedesignViewProps {
  readonly locale:Locale;
  readonly ai:RedesignAi|null;
+ /** D97: where designs are kept (a memory store when not given). */
+ readonly store?:DesignProjects;
+ /** An existing design to open, or null for a new photo. */
+ readonly projectId?:string|null;
+ /** Back to "My designs" (hidden when not given). */
+ readonly onList?:()=>void;
  /** Replaced in unit tests (jsdom has no canvas). */
  readonly prepare?:(file:File,limits:PhotoLimits)=>Promise<Pixels>;
  readonly preview?:(pixels:Pixels)=>Promise<Blob>;
+ readonly decode?:(image:Blob,width:number,height:number)=>Promise<Pixels>;
+ readonly thumb?:(image:Blob,width:number,height:number)=>Promise<Blob>;
  readonly save?:typeof saveVersion;
  readonly canShare?:boolean;
 }
@@ -83,23 +113,54 @@ function Chips<T extends string>({name,legend,hideLegend=false,value,options,onC
  </fieldset>;
 }
 
-export function RedesignView({locale,ai,prepare=preparePhoto,preview=pixels=>encodeResult(pixels,'image/jpeg'),save=saveVersion,canShare=canShareImages()}:RedesignViewProps){
+export function RedesignView({locale,ai,store:given,projectId=null,onList,prepare=preparePhoto,preview=pixels=>encodeResult(pixels,'image/jpeg'),decode=browserTestCodec.decode,thumb=browserThumb,save=saveVersion,canShare=canShareImages()}:RedesignViewProps){
  const t=(key:MessageKey)=>message(locale,key as 'brandName'); // plain keys only
+ const [store]=useState(()=>given??new DesignProjects(new MemoryDesignPort(),false));
  const [photo,setPhoto]=useState<Pixels|null>(null),[photoUrl,setPhotoUrl]=useState(''),[photoProblem,setPhotoProblem]=useState<DesignPhotoProblem|null>(null);
  const [mode,setMode]=useState<DesignMode>('interior'),[space,setSpace]=useState('living'),[style,setStyle]=useState('modern'),[custom,setCustom]=useState('');
  const [mood,setMood]=useState<string|null>(null),[palette,setPalette]=useState<string|null>(null),[strictness,setStrictness]=useState<Strictness>('strict');
- const [elements,setElements]=useState<readonly string[]>([]),[maintenance,setMaintenance]=useState<string|null>(null);
- const [phase,setPhase]=useState<{phase:TestPhase;percent?:number|undefined}|null>(null),[status,setStatus]=useState<Note|null>(null);
+ const [elements,setElements]=useState<readonly string[]>([]),[maintenance,setMaintenance]=useState<string|null>(null),[count,setCount]=useState(1);
+ const [phase,setPhase]=useState<{phase:TestPhase;percent?:number|undefined;n:number;total:number}|null>(null),[status,setStatus]=useState<Note|null>(null),[partial,setPartial]=useState<{done:number;total:number}|null>(null);
  const [ask,setAsk]=useState<{kind:'code';wrong:boolean}|{kind:'consent'}|null>(null),[hasCode,setHasCode]=useState(()=>!!loadCode());
- const [versions,setVersions]=useState<readonly Version[]>([]),[current,setCurrent]=useState<number|null>(null);
+ const [project,setProject]=useState<DesignProject|null>(null),[versions,setVersions]=useState<readonly DesignVersion[]>([]),[current,setCurrent]=useState<string|null>(null);
+ const [urls,setUrls]=useState<ReadonlyMap<string,string>>(new Map()),[askDelete,setAskDelete]=useState<string|null>(null);
  const [view,setView]=useState<'slider'|'side'>('slider'),[full,setFull]=useState(false);
- const file=useRef<HTMLInputElement>(null),abort=useRef<AbortController|null>(null),versionsRef=useRef<readonly Version[]>([]),seq=useRef(0),photoUrlRef=useRef(''),result=useRef<HTMLElement>(null);
- useEffect(()=>()=>{abort.current?.abort();for(const v of versionsRef.current)revoke(v.url);revoke(photoUrlRef.current);},[]);
+ const file=useRef<HTMLInputElement>(null),abort=useRef<AbortController|null>(null),photoUrlRef=useRef(''),photoBlob=useRef<Blob|null>(null),result=useRef<HTMLElement>(null);
+ const images=useRef(new Map<string,{url:string;blob:Blob}>()),pending=useRef<(()=>void)|null>(null);
+ const remember=useCallback((id:string,blob:Blob)=>{if(!images.current.has(id)){images.current.set(id,{url:objectUrl(blob),blob});setUrls(new Map([...images.current].map(([k,v])=>[k,v.url])));}},[]);
+ const load=useCallback(async(id:string)=>{if(images.current.has(id))return images.current.get(id)!.blob;const image=await store.picture(id);const blob=new Blob([image.jpeg as Uint8Array<ArrayBuffer>],{type:'image/jpeg'});remember(id,blob);return blob;},[remember,store]);
+ useEffect(()=>()=>{abort.current?.abort();for(const v of images.current.values())revoke(v.url);revoke(photoUrlRef.current);},[]);
  useEffect(()=>{if(!full)return;const key=(event:KeyboardEvent)=>{if(event.key==='Escape')setFull(false);};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key);},[full]);
- const busy=phase!==null,shown=versions.find(v=>v.id===current)??versions.at(-1)??null;
+ // An existing design: its photo, its versions, and the newest version's choices.
+ useEffect(()=>{
+  if(!projectId)return;let live=true;
+  void (async()=>{
+   try{
+    const opened=await store.open(projectId),root=opened.versions.find(v=>v.action==='photo');if(!root)throw new DesignStoreError('damaged');
+    const image=await store.picture(root.imageId),blob=new Blob([image.jpeg as Uint8Array<ArrayBuffer>],{type:'image/jpeg'}),pixels=await decode(blob,image.width,image.height);
+    if(!live)return;
+    photoBlob.current=blob;const url=objectUrl(blob);revoke(photoUrlRef.current);photoUrlRef.current=url;setPhoto(pixels);setPhotoUrl(url);
+    setProject(opened.project);setVersions(opened.versions);
+    const newest=[...opened.versions].filter(v=>v.action==='design').sort((a,b)=>b.number-a.number)[0];
+    setCurrent(newest?.id??null);
+    const last=newest?.choice;setMode(last?.mode??opened.project.mode);setSpace(last?.space??opened.project.space);
+    if(last){setStyle(last.style);setCustom(last.custom);setMood(last.mood);setPalette(last.palette);setStrictness(last.strictness);setElements(last.elements);setMaintenance(last.maintenance);}
+   }catch(e){if(live)setStatus({kind:'store',code:e instanceof DesignStoreError?e.code:'failed'});}
+  })();
+  return ()=>{live=false;};
+ },[decode,projectId,store]);
+ const designs=versions.filter(v=>v.action==='design');
+ const busy=phase!==null,shown=designs.find(v=>v.id===current)??[...designs].sort((a,b)=>b.number-a.number)[0]??null;
+ // Thumbnails of every version and the full picture of the shown one.
+ useEffect(()=>{
+  let live=true;
+  void (async()=>{for(const id of [...(shown?[shown.imageId]:[]),...versions.map(v=>v.thumbId)]){if(!live)return;try{await load(id);}catch{/* shown without a picture */}}})();
+  return ()=>{live=false;};
+ },[load,shown,versions]);
  const styleText=(id:string)=>id===CUSTOM_STYLE?t('designStyleCustom'):pick(STYLES.find(s=>s.id===id)?.label??['',''],locale);
+ const versionLabel=(v:DesignVersion)=>message(locale,'designVersion',{n:v.number,style:styleText(v.choice?.style??'')});
  const chosenStyle=STYLES.find(s=>s.id===style);
- const clearVersions=()=>{for(const v of versionsRef.current)revoke(v.url);versionsRef.current=[];setVersions([]);setCurrent(null);};
+ const leaveProject=()=>{setProject(null);setVersions([]);setCurrent(null);setAskDelete(null);setPartial(null);};
 
  const choose=async(event:ChangeEvent<HTMLInputElement>)=>{
   const picked=event.target.files?.[0];event.target.value='';if(!picked||busy)return;
@@ -110,55 +171,96 @@ export function RedesignView({locale,ai,prepare=preparePhoto,preview=pixels=>enc
    const typed=picked.type?picked:new File([picked],picked.name,{type:'image/heic'});
    const pixels=await prepare(typed,LIMITS);
    if(!aiSize(pixels.width,pixels.height)){setPhotoProblem('shape');return;}
-   const url=objectUrl(await preview(pixels));
-   revoke(photoUrlRef.current);photoUrlRef.current=url;clearVersions();setPhoto(pixels);setPhotoUrl(url);
+   const blob=await preview(pixels),url=objectUrl(blob);
+   // A new photo starts a new design; the one shown before stays in My designs.
+   revoke(photoUrlRef.current);photoUrlRef.current=url;photoBlob.current=blob;leaveProject();setPhoto(pixels);setPhotoUrl(url);
   }catch(error){
    const code=error instanceof Error?error.message:'';setPhotoProblem(code==='type'||code==='size'||code==='small'?code:'decode');
   }
  };
- const addVersion=(blob:Blob,styleId:string)=>{
-  const list=[...versionsRef.current,{id:++seq.current,url:objectUrl(blob),blob,style:styleId}];
-  for(const dropped of list.splice(0,Math.max(0,list.length-MAX_VERSIONS)))revoke(dropped.url);
-  versionsRef.current=list;setVersions(list);setCurrent(seq.current);
-  requestAnimationFrame(()=>result.current?.scrollIntoView?.({behavior:'smooth',block:'start'}));
- };
  const choice=():DesignChoice=>({mode,space,style,custom:style===CUSTOM_STYLE?custom.trim():'',mood,palette,strictness,elements:mode==='garden'?elements:[],maintenance:mode==='garden'?maintenance:null});
- const run=async()=>{
-  if(!ai||!photo||abort.current)return;
-  const controller=new AbortController(),chosen=choice();abort.current=controller;
-  setStatus(null);setPhase({phase:'preparing'});
-  try{addVersion(await ai.design(photo,chosen,controller.signal,(next,percent)=>setPhase({phase:next,percent})),chosen.style);}
-  catch(error){
+ const typeName=(c:DesignChoice)=>c.mode==='garden'&&!c.space?t('designGardenName'):pick(SPACES[c.mode].find(s=>s.id===c.space)?.label??['',''],locale)||t('designProjectLabel');
+ /** `count` pictures, one paid call each, one after the other. Each is saved as a version under `parentId` (the photo for Make design). */
+ const run=async(chosen:DesignChoice,parent:DesignVersion|null)=>{
+  if(!ai||!photo||!photoBlob.current||abort.current)return;
+  const controller=new AbortController(),total=count;abort.current=controller;
+  setStatus(null);setPartial(null);setAskDelete(null);setPhase({phase:'preparing',n:1,total});
+  let done=0,currentProject=project;
+  try{
+   if(!currentProject){
+    if(await store.count()>=MAX_PROJECTS)throw new DesignStoreError('projects');
+    const small=await thumb(photoBlob.current,photo.width,photo.height);
+    const created=await store.create({name:defaultName(typeName(chosen),Date.now(),locale),mode:chosen.mode,space:chosen.space,
+     photo:{jpeg:await bytes(photoBlob.current),width:photo.width,height:photo.height},thumb:{jpeg:await bytes(small),...thumbSize(photo.width,photo.height)}});
+    currentProject=created.project;setProject(created.project);setVersions(created.versions);
+    parent=null;
+   }
+   let list=currentProject===project?[...versions]:[...(await store.open(currentProject.id)).versions];
+   const parentId=parent?.parentId??list.find(v=>v.action==='photo')!.id;
+   if(list.length+total>MAX_PROJECT_VERSIONS)throw new DesignStoreError('versions');
+   for(let n=1;n<=total;n++){
+    setPhase({phase:'preparing',n,total});
+    const image=await ai.design(photo,chosen,controller.signal,(next,percent)=>setPhase({phase:next,percent,n,total}));
+    const small=await thumb(image,photo.width,photo.height);
+    const added=await store.addVersion(currentProject.id,parentId,chosen,{jpeg:await bytes(image),width:photo.width,height:photo.height},{jpeg:await bytes(small),...thumbSize(photo.width,photo.height)});
+    remember(added.version.imageId,image);remember(added.version.thumbId,small);
+    list=[...list,added.version];currentProject=added.project;done++;
+    setProject(added.project);setVersions(list);setCurrent(added.version.id);
+    requestAnimationFrame(()=>result.current?.scrollIntoView?.({behavior:'smooth',block:'start'}));
+   }
+  }catch(error){
    if(error instanceof DOMException&&error.name==='AbortError')setStatus({kind:'text',key:'roomAiTestCancelled'});
-   else if(error instanceof TestAiError&&(error.code==='WRONG_CODE'||error.code==='NEED_CODE')){forgetCode();setHasCode(false);setAsk({kind:'code',wrong:error.code==='WRONG_CODE'});}
+   else if(error instanceof DesignStoreError)setStatus({kind:'store',code:error.code});
+   else if(error instanceof TestAiError&&(error.code==='WRONG_CODE'||error.code==='NEED_CODE')){forgetCode();setHasCode(false);pending.current=()=>{void run(chosen,parent);};setAsk({kind:'code',wrong:error.code==='WRONG_CODE'});}
    else setStatus({kind:'problem',code:error instanceof TestAiError?error.code:'UNEXPECTED'});
+   if(total>1&&done>0)setPartial({done,total});
   }finally{abort.current=null;setPhase(null);}
  };
- /** Make design: photo and (for "my own style") 3+ letters first, then once per device the private code and the consent. */
- const make=()=>{
+ /** Photo and (for "my own style") 3+ letters first, then once per device the private code and the consent. */
+ const start=(work:()=>void)=>{
   if(!ai||busy)return;
   if(!photo){setStatus({kind:'text',key:'designNeedPhoto'});return;}
-  if(style===CUSTOM_STYLE&&custom.trim().length<MIN_CUSTOM){setStatus({kind:'text',key:'designCustomShort'});return;}
+  pending.current=work;
   if(!loadCode()){setAsk({kind:'code',wrong:false});return;}
   if(!hasTestConsent()){setAsk({kind:'consent'});return;}
-  setAsk(null);void run();
+  setAsk(null);work();
  };
- const acceptCode=(code:string)=>{saveCode(code);setHasCode(true);setAsk(null);if(!hasTestConsent()){setAsk({kind:'consent'});return;}void run();};
+ const make=()=>{
+  if(ai&&!busy&&photo&&style===CUSTOM_STYLE&&custom.trim().length<MIN_CUSTOM){setStatus({kind:'text',key:'designCustomShort'});return;}
+  const chosen=choice();start(()=>{void run(chosen,null);});
+ };
+ const runAgain=(v:DesignVersion)=>{if(v.choice){const again=v.choice;start(()=>{void run(again,v);});}};
+ const acceptCode=(code:string)=>{saveCode(code);setHasCode(true);setAsk(null);if(!hasTestConsent()){setAsk({kind:'consent'});return;}pending.current?.();};
  const keep=async(share:boolean)=>{
   if(!shown||!photo)return;
-  setStatus({kind:'saved',outcome:await save(shown.blob,photo,t('vizWatermark'),share,t('startDesignTitle'))});
+  let blob:Blob;try{blob=await load(shown.imageId);}catch(e){setStatus({kind:'store',code:e instanceof DesignStoreError?e.code:'failed'});return;}
+  setStatus({kind:'saved',outcome:await save(blob,photo,t('vizWatermark'),share,t('startDesignTitle'))});
  };
+ const storeAct=async(work:()=>Promise<void>)=>{setStatus(null);try{await work();}catch(e){setStatus({kind:'store',code:e instanceof DesignStoreError?e.code:'failed'});}};
+ const favourite=(v:DesignVersion)=>storeAct(async()=>{const next=await store.favouriteVersion(v.projectId,v.id,!v.favourite);setVersions(list=>list.map(o=>o.id===next.id?next:o));});
+ const removeVersion=(v:DesignVersion)=>storeAct(async()=>{
+  const after=await store.removeVersion(v.projectId,v.id);setAskDelete(null);setProject(after.project);setVersions(after.versions);
+  const gone=images.current.get(v.imageId);if(gone){revoke(gone.url);images.current.delete(v.imageId);}
+  setCurrent([...after.versions].filter(o=>o.action==='design').sort((a,b)=>b.number-a.number)[0]?.id??null);
+ });
  const toggleElement=(id:string)=>setElements(list=>list.includes(id)?list.filter(e=>e!==id):list.length>=MAX_ELEMENTS?list:[...list,id]);
- const statusText=status?.kind==='problem'?t(`roomAiTestProblem_${status.code}`):status?.kind==='text'?t(status.key):status?.kind==='saved'?t(`vizSave_${status.outcome}`):null;
- const phaseText=phase?phase.phase==='uploading'?message(locale,'roomAiTestPhase_uploading',{percent:phase.percent??0}):t(`roomAiTestPhase_${phase.phase}`):null;
+ const statusText=status?.kind==='problem'?t(`roomAiTestProblem_${status.code}`):status?.kind==='text'?t(status.key):status?.kind==='saved'?t(`vizSave_${status.outcome}`):status?.kind==='store'?t(`designStore_${status.code}`):null;
+ const onePhase=phase?phase.phase==='uploading'?message(locale,'roomAiTestPhase_uploading',{percent:phase.percent??0}):t(`roomAiTestPhase_${phase.phase}`):null;
+ const phaseText=phase&&onePhase?phase.total>1?message(locale,'designPictureOf',{n:phase.n,total:phase.total,phase:onePhase}):onePhase:null;
  // Same shape as the photo, and never taller than 70 % of the screen (the width shrinks instead, so nothing is distorted).
  const ratio=photo?photo.width/photo.height:1;
  const frame=full?{aspectRatio:`${ratio}`,width:`min(100vw, calc(100dvh * ${ratio.toFixed(4)} - 120px))`}:{aspectRatio:`${ratio}`,width:`min(100%, calc(70dvh * ${ratio.toFixed(4)}))`};
  const before=<img className="viz-canvas" src={photoUrl} alt={t('designPhotoAlt')}/>;
- const after=shown?<img className="viz-canvas design-fill" src={shown.url} alt={message(locale,'designResultAlt',{style:styleText(shown.style)})} data-testid="design-image"/>:null;
+ const shownUrl=shown?urls.get(shown.imageId):undefined;
+ const after=shown&&shownUrl?<img className="viz-canvas design-fill" src={shownUrl} alt={message(locale,'designResultAlt',{style:styleText(shown.choice?.style??'')})} data-testid="design-image"/>:null;
 
  return <div className="section-body design-body">
+  {onList&&<div className="design-project-bar">
+   <button type="button" className="design-secondary" disabled={busy} onClick={onList}>{t('designMyDesigns')}</button>
+   {project&&<p className="design-project-name" data-testid="design-project-name">{project.name}</p>}
+  </div>}
   {!ai&&<p className="design-off" data-testid="design-off">{t('designOff')}</p>}
+  {!store.persistent&&<p className="design-help" data-testid="design-not-kept">{t('designNotKept')}</p>}
   <section className="design-step" aria-labelledby="design-step-photo">
    <h2 id="design-step-photo"><span className="design-num" aria-hidden="true">1</span>{t('designStepPhoto')}</h2>
    <ul className="design-tips" aria-label={t('designTipsLabel')}>{(['designTip1','designTip2','designTip3'] as const).map(tip=><li key={tip}>{t(tip)}</li>)}</ul>
@@ -219,12 +321,14 @@ export function RedesignView({locale,ai,prepare=preparePhoto,preview=pixels=>enc
   </section>
 
   <div className="design-make">
-   {ai&&<p className="design-help">{t('designCost')}</p>}
+   <Chips name="design-count" legend={t('designCountLabel')} value={String(count)} onChange={id=>{if(id)setCount(Number(id));}} options={Array.from({length:MAX_COUNT},(_,i)=>({id:String(i+1),text:String(i+1)}))}/>
+   {ai&&<p className="design-help">{count>1?message(locale,'designCountCost',{n:count}):t('designCost')}</p>}
    {busy
     ?<button type="button" className="design-secondary design-wide" onClick={()=>abort.current?.abort()}>{t('designCancel')}</button>
-    :<button type="button" className="primary-button design-wide" disabled={!ai} onClick={make}>{versions.length?t('designMakeAnother'):t('designMake')}</button>}
+    :<button type="button" className="primary-button design-wide" disabled={!ai} onClick={make}>{designs.length?t('designMakeAnother'):t('designMake')}</button>}
    {phaseText&&<p role="status" className="design-status" data-testid="design-status">{phaseText}</p>}
-   {statusText&&<p role={status?.kind==='problem'?'alert':'status'} className="design-status" data-testid="design-note">{statusText}</p>}
+   {statusText&&<p role={status?.kind==='problem'||status?.kind==='store'?'alert':'status'} className="design-status" data-testid="design-note">{statusText}</p>}
+   {partial&&<p role="status" className="design-status" data-testid="design-partial">{message(locale,'designPartial',partial)}</p>}
    {ai&&hasCode&&!busy&&<button type="button" className="design-link" onClick={()=>{forgetCode();setHasCode(false);setStatus({kind:'text',key:'roomAiTestForgotten'});}}>{t('roomAiTestForget')}</button>}
   </div>
 
@@ -244,18 +348,34 @@ export function RedesignView({locale,ai,prepare=preparePhoto,preview=pixels=>enc
       {[[before,t('vizBefore')],[after,t('vizAfter')]].map(([image,label],i)=><figure key={i} className="design-side-item"><div className="design-frame" style={{aspectRatio:`${ratio}`,width:'100%'}}>{image}</div><figcaption>{label}</figcaption></figure>)}
      </div>}
    </div>
-   {versions.length>1&&<fieldset className="design-chips"><legend className="design-legend">{t('designVersions')}</legend>
-    {versions.map((v,i)=><label key={v.id} className="design-chip"><input type="radio" name="design-version" checked={shown.id===v.id} onChange={()=>setCurrent(v.id)}/><span>{message(locale,'designVersion',{n:i+1,style:styleText(v.style)})}</span></label>)}
-   </fieldset>}
    <div className="design-actions">
     <button type="button" className="primary-button" onClick={()=>{void keep(false);}}>{t('vizSave')}</button>
     {canShare&&<button type="button" className="design-secondary" onClick={()=>{void keep(true);}}>{t('vizShare')}</button>}
+    <button type="button" className="design-secondary" disabled={!ai||busy} title={t('designRunAgainHint')} onClick={()=>runAgain(shown)}>{t('designRunAgain')}</button>
+    <button type="button" className="design-secondary" aria-pressed={shown.favourite} disabled={busy} onClick={()=>{void favourite(shown);}}><Icon name="star"/>{t('designVersionFavourite')}</button>
+    <button type="button" className="design-secondary" disabled={busy} onClick={()=>setAskDelete(shown.id)}>{t('designVersionDelete')}</button>
    </div>
+   {askDelete===shown.id&&<div className="design-inline" role="group" aria-label={t('designVersionDelete')}>
+    <p>{message(locale,'designVersionDeleteAsk',{label:versionLabel(shown)})}</p>
+    <button type="button" className="primary-button design-danger" onClick={()=>{void removeVersion(shown);}}>{t('designDeleteYes')}</button>
+    <button type="button" className="design-secondary" onClick={()=>setAskDelete(null)}>{t('designKeep')}</button>
+   </div>}
+   <fieldset className="design-tree" data-testid="design-tree"><legend className="design-legend">{t('designVersions')}</legend>
+    {treeOrder(versions).map(({version:v,depth})=>{
+     const small=urls.get(v.thumbId),picture=small?<img src={small} alt=""/>:<span className="design-tree-blank" aria-hidden="true"/>;
+     return v.action==='photo'
+      ?<div key={v.id} className="design-tree-row" style={{paddingInlineStart:`${depth*18}px`}}>{picture}<span>{t('designPhotoAlt')}</span></div>
+      :<label key={v.id} className="design-tree-row" style={{paddingInlineStart:`${depth*18}px`}}>
+       <input type="radio" name="design-version" checked={shown.id===v.id} disabled={busy} onChange={()=>{setCurrent(v.id);setAskDelete(null);}}/>{picture}
+       <span>{v.favourite?`${versionLabel(v)} · ${t('designFavourite')}`:versionLabel(v)}</span>
+      </label>;
+    })}
+   </fieldset>
    <p className="design-help">{t('designIdeaNote')}</p>
-   <p className="design-help">{t('designKeptNote')}</p>
+   {store.persistent&&<p className="design-help">{t('designKeptNote')}</p>}
   </section>}
 
   {ask?.kind==='code'&&<AiCodePrompt locale={locale} wrong={ask.wrong} onUse={acceptCode} onCancel={()=>setAsk(null)}/>}
-  {ask?.kind==='consent'&&<AiConsent locale={locale} mode="redesign" onAgree={()=>{giveTestConsent();setAsk(null);void run();}} onCancel={()=>setAsk(null)}/>}
+  {ask?.kind==='consent'&&<AiConsent locale={locale} mode="redesign" onAgree={()=>{giveTestConsent();setAsk(null);pending.current?.();}} onCancel={()=>setAsk(null)}/>}
  </div>;
 }

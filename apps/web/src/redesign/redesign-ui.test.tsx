@@ -3,10 +3,11 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import type {Pixels} from '../visualizer/photo-prep';
 import {TestAiError} from '../visualizer/test-surface';
-import {designFileProblem,MAX_VERSIONS,RedesignView} from './RedesignPage';
+import {designFileProblem,RedesignView,thumbSize} from './RedesignPage';
+import {DesignProjects,MemoryDesignPort} from './design-projects';
 import type {RedesignAi} from './redesign-client';
 
-// D95 Claude-authored UI checks for AI Redesign with a fake AI (no network, no canvas). The real browser flow with the
+// D95–D97 Claude-authored UI checks for AI Redesign with a fake AI (no network, no canvas). The real browser flow with the
 // start screen runs in tests/e2e-start/redesign.spec.ts.
 const photo:Pixels={width:768,height:512,data:new Uint8ClampedArray(4)}; // only the size is read in these tests
 let urls=0;
@@ -17,6 +18,8 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();localStorage.clear();});
 const prepare=vi.fn<(file:File,limits:{maxBytes:number;minShort:number})=>Promise<Pixels>>(async()=>photo),preview=vi.fn(async()=>new Blob(['p'],{type:'image/jpeg'}));
+const thumb=vi.fn(async()=>new Blob(['t'],{type:'image/jpeg'})),decode=vi.fn(async()=>photo);
+const io={prepare,preview,thumb,decode};
 const fakeAi=(impl?:RedesignAi['design'])=>({design:vi.fn(impl??(async()=>new Blob(['r'],{type:'image/jpeg'})))});
 const pickPhoto=async()=>{
  await act(async()=>{fireEvent.change(screen.getByTestId('design-file'),{target:{files:[new File([new Uint8Array(8)],'room.jpg',{type:'image/jpeg'})]}});});
@@ -25,14 +28,14 @@ const pickPhoto=async()=>{
 const ready=()=>{localStorage.setItem('gharplan.roomAi.testCode','owner-code-2026');localStorage.setItem('gharplan.roomAi.testConsent.v1','2026-12-07T00:00:00.000Z');};
 
 it('AI off: every choice is visible but Make design is disabled, with an honest note',()=>{
- render(<RedesignView locale="en" ai={null} prepare={prepare} preview={preview}/>);
+ render(<RedesignView locale="en" ai={null} {...io}/>);
  expect(screen.getByTestId('design-off').textContent).toContain('AI is not switched on in this app yet.');
  expect((screen.getByRole('button',{name:'Make design'}) as HTMLButtonElement).disabled).toBe(true);
  for(const name of [/^Inside a room/,'Living room','Modern',/^Strict/])expect((screen.getByRole('radio',{name}) as HTMLInputElement).checked).toBe(true);
  expect(screen.queryByText(/paid AI picture/)).toBeNull();
 });
 it('changing what is in the photo changes the list of spaces and picks the first one; garden has an optional type',()=>{
- render(<RedesignView locale="en" ai={null} prepare={prepare} preview={preview}/>);
+ render(<RedesignView locale="en" ai={null} {...io}/>);
  expect(screen.getAllByRole('radio',{name:/./}).filter(r=>(r as HTMLInputElement).name==='design-space')).toHaveLength(16);
  fireEvent.click(screen.getByRole('radio',{name:/Outside of a building/}));
  expect(screen.queryByRole('radio',{name:'Living room'})).toBeNull();
@@ -44,7 +47,7 @@ it('changing what is in the photo changes the list of spaces and picks the first
  expect(within(type).getByRole('radio',{name:'Rooftop'})).toBeTruthy();
 });
 it('garden: at most 6 elements (the rest are disabled until one is removed) and a care level are sent with the design',async()=>{
- ready();const ai=fakeAi();render(<RedesignView locale="en" ai={ai} prepare={prepare} preview={preview}/>);await pickPhoto();
+ ready();const ai=fakeAi();render(<RedesignView locale="en" ai={ai} {...io}/>);await pickPhoto();
  fireEvent.click(screen.getByRole('radio',{name:/Garden or outdoor space/}));
  fireEvent.click(screen.getByRole('radio',{name:'Backyard'}));
  for(const name of ['Lawn','Flower beds','Trees','Path','Deck','Pergola'])fireEvent.click(screen.getByRole('checkbox',{name}));
@@ -58,7 +61,7 @@ it('garden: at most 6 elements (the rest are disabled until one is removed) and 
  expect(ai.design.mock.calls[0]![1]).toEqual({mode:'garden',space:'backyard',style:'modern',custom:'',mood:null,palette:null,strictness:'strict',elements:['lawn','flowerbeds','trees','path','pergola','water'],maintenance:'low'});
 });
 it('my own style: needs 3+ letters before anything is sent; the words go with the design; a preset shows its description',async()=>{
- ready();const ai=fakeAi();render(<RedesignView locale="en" ai={ai} prepare={prepare} preview={preview}/>);await pickPhoto();
+ ready();const ai=fakeAi();render(<RedesignView locale="en" ai={ai} {...io}/>);await pickPhoto();
  expect(screen.getByTestId('design-style-description').textContent).toBe('Clean lines, simple shapes, calm base with one accent.');
  fireEvent.click(screen.getByRole('radio',{name:'My own style'}));
  expect(screen.queryByTestId('design-style-description')).toBeNull();
@@ -83,7 +86,7 @@ it('photo rules: type and 25 MB are checked before opening; the limits are hande
  expect(designFileProblem({type:'image/jpeg',size:25*mb,name:'a.jpg'})).toBeNull();
  expect(designFileProblem({type:'image/jpeg',size:25*mb+1,name:'a.jpg'})).toBe('size');
  expect(designFileProblem({type:'image/jpeg',size:0,name:'a.jpg'})).toBe('size');
- render(<RedesignView locale="en" ai={null} prepare={prepare} preview={preview}/>);
+ render(<RedesignView locale="en" ai={null} {...io}/>);
  await act(async()=>{fireEvent.change(screen.getByTestId('design-file'),{target:{files:[new File(['x'],'a.gif',{type:'image/gif'})]}});});
  expect(screen.getByRole('alert').textContent).toBe('Choose a JPG, PNG, WebP or HEIC photo.');
  expect(prepare).not.toHaveBeenCalled();
@@ -97,7 +100,7 @@ it('photo rules: type and 25 MB are checked before opening; the limits are hande
  expect(screen.getAllByRole('listitem')).toHaveLength(3);
 });
 it('first use: photo needed, then the private code, then the redesign consent; only then ONE design with the chosen ids',async()=>{
- const ai=fakeAi();render(<RedesignView locale="en" ai={ai} prepare={prepare} preview={preview}/>);
+ const ai=fakeAi();render(<RedesignView locale="en" ai={ai} {...io}/>);
  fireEvent.click(screen.getByRole('button',{name:'Make design'}));
  expect(screen.getByTestId('design-note').textContent).toBe('Choose a photo first.');
  await pickPhoto();
@@ -120,7 +123,7 @@ it('first use: photo needed, then the private code, then the redesign consent; o
  expect(screen.getByRole('button',{name:'Make another version'})).toBeTruthy();
 });
 it('result: slider or side by side, and a full screen view that Close or Escape leaves',async()=>{
- ready();render(<RedesignView locale="en" ai={fakeAi()} prepare={prepare} preview={preview}/>);await pickPhoto();
+ ready();render(<RedesignView locale="en" ai={fakeAi()} {...io}/>);await pickPhoto();
  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
  expect((screen.getByRole('radio',{name:'Slider'}) as HTMLInputElement).checked).toBe(true);
  fireEvent.click(screen.getByRole('radio',{name:'Side by side'}));
@@ -137,32 +140,111 @@ it('result: slider or side by side, and a full screen view that Close or Escape 
  fireEvent.keyDown(window,{key:'Escape'});
  expect(screen.queryByRole('dialog')).toBeNull();
 });
-it('versions: each design is kept (at most 6, the oldest URL is released) and can be shown again',async()=>{
- ready();const ai=fakeAi();render(<RedesignView locale="en" ai={ai} prepare={prepare} preview={preview}/>);await pickPhoto();
- for(let i=0;i<MAX_VERSIONS+1;i++)await act(async()=>{fireEvent.click(screen.getByRole('button',{name:i?'Make another version':'Make design'}));});
- expect(ai.design).toHaveBeenCalledTimes(7);
- const versions=screen.getAllByRole('radio',{name:/^Version \d: Modern$/});
- expect(versions).toHaveLength(6);
- expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test-2'); // test-1 is the photo, test-2 the first design
- fireEvent.click(versions[0]!);
- expect(screen.getByTestId('design-image').getAttribute('src')).toBe('blob:test-3');
+it('D97: every design is saved as a version under the photo; the tree shows them; an older one can be shown again',async()=>{
+ ready();const store=new DesignProjects(new MemoryDesignPort(),true),ai=fakeAi();
+ render(<RedesignView locale="en" ai={ai} store={store} {...io}/>);await pickPhoto();
+ expect(screen.queryByTestId('design-not-kept')).toBeNull();
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
+ fireEvent.click(screen.getByRole('radio',{name:'Zen'}));
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make another version'}));});
+ expect(ai.design).toHaveBeenCalledTimes(2);
+ const [project]=await store.list();
+ expect(project).toMatchObject({name:expect.stringMatching(/^Living room · /),mode:'interior',versions:3});
+ const {versions}=await store.open(project!.id),root=versions.find(v=>v.action==='photo')!;
+ expect(versions.filter(v=>v.action==='design').map(v=>[v.number,v.parentId,v.choice!.style])).toEqual([[1,root.id,'modern'],[2,root.id,'zen']]);
+ const tree=within(screen.getByTestId('design-tree'));
+ expect(tree.getByText('Your photo')).toBeTruthy();
+ expect((tree.getByRole('radio',{name:'Version 2: Zen'}) as HTMLInputElement).checked).toBe(true);
+ fireEvent.click(tree.getByRole('radio',{name:'Version 1: Modern'}));
+ expect(screen.getByRole('img',{name:'AI design: Modern'})).toBeTruthy();
+ expect(thumb).toHaveBeenCalledWith(expect.any(Blob),768,512);
+ expect(thumbSize(768,512)).toEqual({width:240,height:160});
+ expect(thumbSize(500,1500)).toEqual({width:80,height:240});
+ expect(thumbSize(100,50)).toEqual({width:100,height:50});
+});
+it('D97: 3 pictures = 3 calls one after the other, each saved; a failure keeps the ones already made and says so',async()=>{
+ ready();const store=new DesignProjects(new MemoryDesignPort(),true);let calls=0;
+ const ai=fakeAi(async(_p,_c,_s,onPhase)=>{onPhase?.('waiting');if(++calls===3)throw new TestAiError('BUSY');return new Blob([`r${calls}`],{type:'image/jpeg'});});
+ render(<RedesignView locale="en" ai={ai} store={store} {...io}/>);await pickPhoto();
+ fireEvent.click(screen.getByRole('radio',{name:'3'}));
+ expect(screen.getByText('3 pictures = 3 separate paid AI calls.')).toBeTruthy();
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
+ expect(ai.design).toHaveBeenCalledTimes(3);
+ expect(screen.getByRole('alert').textContent).toBe('The AI is busy right now. Wait a minute, then tap the button again.');
+ expect(screen.getByTestId('design-partial').textContent).toBe('2 of 3 pictures were made and kept.');
+ expect((await store.list())[0]!.versions).toBe(3);
+});
+it('D97: the progress says which picture is being made',async()=>{
+ ready();let release:()=>void=()=>undefined;
+ const ai=fakeAi((_p,_c,_s,onPhase)=>new Promise(resolve=>{onPhase?.('waiting');release=()=>resolve(new Blob(['r'],{type:'image/jpeg'}));}));
+ render(<RedesignView locale="en" ai={ai} {...io}/>);await pickPhoto();
+ fireEvent.click(screen.getByRole('radio',{name:'2'}));
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
+ expect(screen.getByTestId('design-status').textContent).toMatch(/^Picture 1 of 2: /);
+ await act(async()=>{release();});
+ expect(screen.getByTestId('design-status').textContent).toMatch(/^Picture 2 of 2: /);
+ await act(async()=>{release();});
+ expect(screen.queryByTestId('design-status')).toBeNull();
+ expect(screen.getByTestId('design-not-kept').textContent).toBe('This browser cannot keep designs on this device. They will be lost when you leave this page.');
+});
+it('D97: Run again repeats the shown version\'s choices (not the form) as a sibling; favourite and delete (with a question) work on the version',async()=>{
+ ready();const store=new DesignProjects(new MemoryDesignPort(),true),ai=fakeAi();
+ render(<RedesignView locale="en" ai={ai} store={store} {...io}/>);await pickPhoto();
+ fireEvent.click(screen.getByRole('radio',{name:'Japandi'}));
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
+ fireEvent.click(screen.getByRole('radio',{name:'Zen'}));
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Run again'}));});
+ expect(ai.design.mock.calls[1]![1]).toMatchObject({style:'japandi'});
+ const id=(await store.list())[0]!.id,designs=(await store.open(id)).versions.filter(v=>v.action==='design');
+ expect(designs.map(v=>[v.number,v.choice!.style])).toEqual([[1,'japandi'],[2,'japandi']]);
+ expect(designs[0]!.parentId).toBe(designs[1]!.parentId);
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Favourite version'}));});
+ expect(screen.getByRole('button',{name:'Favourite version'}).getAttribute('aria-pressed')).toBe('true');
+ expect(within(screen.getByTestId('design-tree')).getByRole('radio',{name:'Version 2: Japandi · Favourite'})).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Delete version'}));
+ const question=screen.getByRole('group',{name:'Delete version'});
+ expect(question.textContent).toContain('Delete Version 2: Japandi? Versions made from it stay.');
+ await act(async()=>{fireEvent.click(within(question).getByRole('button',{name:'Yes, delete'}));});
+ expect((await store.open(id)).versions.map(v=>v.number)).toEqual([0,1]);
+ expect((within(screen.getByTestId('design-tree')).getByRole('radio',{name:'Version 1: Japandi'}) as HTMLInputElement).checked).toBe(true);
+});
+it('D97: opening a saved design shows its photo, versions and the newest version\'s choices; a new photo starts a new design',async()=>{
+ ready();const store=new DesignProjects(new MemoryDesignPort(),true);
+ const first=render(<RedesignView locale="en" ai={fakeAi()} store={store} {...io}/>);await pickPhoto();
+ fireEvent.click(screen.getByRole('radio',{name:/Outside of a building/}));fireEvent.click(screen.getByRole('radio',{name:'Cottage'}));
+ fireEvent.click(screen.getByRole('radio',{name:'Rustic'}));fireEvent.click(screen.getByRole('radio',{name:/^Creative/}));
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
+ first.unmount();
+ const id=(await store.list())[0]!.id,onList=vi.fn();
+ await act(async()=>{render(<RedesignView locale="en" ai={fakeAi()} store={store} projectId={id} onList={onList} {...io}/>);});
+ await screen.findByTestId('design-result');
+ expect(screen.getByTestId('design-project-name').textContent).toMatch(/^Cottage · /);
+ expect(decode).toHaveBeenLastCalledWith(expect.any(Blob),768,512);
+ for(const name of ['Cottage','Rustic',/^Creative/])expect((screen.getByRole('radio',{name}) as HTMLInputElement).checked).toBe(true);
+ expect((screen.getByRole('radio',{name:'Version 1: Rustic'}) as HTMLInputElement).checked).toBe(true);
+ fireEvent.click(screen.getByRole('button',{name:'My designs'}));expect(onList).toHaveBeenCalled();
+ await pickPhoto();
+ expect(screen.queryByTestId('design-result')).toBeNull();
+ expect(screen.queryByTestId('design-project-name')).toBeNull();
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
+ expect(await store.count()).toBe(2);
 });
 it('a wrong code asks again (and forgets the stored one); other problems show the same words as AI preview',async()=>{
  ready();
  const ai=fakeAi(async()=>{throw new TestAiError('WRONG_CODE');});
- render(<RedesignView locale="en" ai={ai} prepare={prepare} preview={preview}/>);await pickPhoto();
+ render(<RedesignView locale="en" ai={ai} {...io}/>);await pickPhoto();
  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
  expect(screen.getByTestId('ai-code-wrong')).toBeTruthy();
  expect(localStorage.getItem('gharplan.roomAi.testCode')).toBeNull();
  cleanup();ready();
- render(<RedesignView locale="en" ai={fakeAi(async()=>{throw new TestAiError('NOT_SET_UP');})} prepare={prepare} preview={preview}/>);await pickPhoto();
+ render(<RedesignView locale="en" ai={fakeAi(async()=>{throw new TestAiError('NOT_SET_UP');})} {...io}/>);await pickPhoto();
  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
  expect(screen.getByRole('alert').textContent).toContain('AI is not set up on the server yet.');
 });
 it('while working: phase text and Cancel; cancelling says so honestly',async()=>{
  ready();
  const ai=fakeAi((_p,_c,signal,onPhase)=>new Promise((_resolve,reject)=>{onPhase?.('uploading',42);signal.addEventListener('abort',()=>reject(new DOMException('x','AbortError')));}));
- render(<RedesignView locale="en" ai={ai} prepare={prepare} preview={preview}/>);await pickPhoto();
+ render(<RedesignView locale="en" ai={ai} {...io}/>);await pickPhoto();
  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
  expect(screen.getByTestId('design-status').textContent).toBe('Sending the photo… 42%');
  expect((screen.getByRole('button',{name:'Change photo'}) as HTMLButtonElement).disabled).toBe(true);
@@ -172,7 +254,7 @@ it('while working: phase text and Cancel; cancelling says so honestly',async()=>
 });
 it('save hands the shown version and the photo to the saver; a wrong file type shows the photo problem',async()=>{
  ready();const save=vi.fn(async()=>'requested' as const);
- render(<RedesignView locale="en" ai={fakeAi()} prepare={prepare} preview={preview} save={save} canShare={false}/>);await pickPhoto();
+ render(<RedesignView locale="en" ai={fakeAi()} {...io} save={save} canShare={false}/>);await pickPhoto();
  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Make design'}));});
  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Save image'}));});
  expect(save).toHaveBeenCalledWith(expect.any(Blob),photo,'GharPlan preview · approximate',false,'AI Redesign');
@@ -183,7 +265,7 @@ it('save hands the shown version and the photo to the saver; a wrong file type s
  expect(screen.getByRole('img',{name:'AI design: Modern'})).toBeTruthy(); // the old photo and design stay
 });
 it('Hindi: the steps and choices are in Hindi',()=>{
- render(<RedesignView locale="hi" ai={null} prepare={prepare} preview={preview}/>);
+ render(<RedesignView locale="hi" ai={null} {...io}/>);
  expect(screen.getByRole('heading',{name:/फ़ोटो में क्या है\?/})).toBeTruthy();
  expect(screen.getByRole('radio',{name:'पूजा घर'})).toBeTruthy();
  expect(screen.getByRole('button',{name:'डिज़ाइन बनाएँ'})).toBeTruthy();
