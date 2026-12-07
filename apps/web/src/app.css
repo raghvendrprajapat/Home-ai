@@ -1094,3 +1094,11 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .design-colour input{width:56px;height:40px;padding:0;border:1px solid #cfdad1;border-radius:8px;background:#fff}
 .design-paint .design-actions button{flex:1 1 0;min-width:0;padding-inline:8px}
 .design-mask-tap{cursor:pointer}
+/* D100 AI Redesign photo intake: drop target, turn and crop. */
+.design-dropping{outline:3px dashed #315b40;outline-offset:4px;background:#eef5ef}
+.design-drop-hint{display:none}
+@media(hover:hover) and (pointer:fine){.design-drop-hint{display:block}}
+.design-crop{display:grid;gap:8px}
+.design-crop-frame{touch-action:none;cursor:crosshair;user-select:none}
+.design-crop-box{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none}
+.design-crop-bad{border-color:#e95420}

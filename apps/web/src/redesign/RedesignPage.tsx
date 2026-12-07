@@ -1,6 +1,6 @@
 import {Capacitor} from '@capacitor/core';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import type {ChangeEvent,ReactNode} from 'react';
+import type {ChangeEvent,DragEvent,ReactNode} from 'react';
 import {message} from '../i18n/messages';
 import type {Locale,MessageKey} from '../i18n/messages';
 import {LanguageToggle} from '../home/LanguageToggle';
@@ -26,6 +26,7 @@ import {CUSTOM_STYLE,GARDEN_ELEMENTS,MAINTENANCE,MAX_CUSTOM,MAX_ELEMENTS,MAX_PHO
 import type {DesignMode,Strictness} from './catalogue';
 import {createRedesignAi} from './redesign-client';
 import {DesignList} from './DesignList';
+import {cropPixels,PhotoCrop,rotatePixels} from './PhotoTools';
 import {coverage,draftRequest,EditOptions,MaskPainter,PaintBar,START_DRAFT,usesMask} from './EditTools';
 import type {EditDraft,PaintTool} from './EditTools';
 import {EDIT_TOOLS} from './edit-catalogue';
@@ -144,6 +145,7 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
  const images=useRef(new Map<string,{url:string;blob:Blob}>()),pending=useRef<(()=>void)|null>(null);
  // D98 editing: the tool and its options, the marking tool and size, and the marked area (kept after a failure).
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState<EditDraft>(START_DRAFT),[paint,setPaint]=useState<PaintTool>('brush'),[brushSize,setBrushSize]=useState(40),[maskTick,setMaskTick]=useState(0);
+ const [cropping,setCropping]=useState(false),[dropping,setDropping]=useState(false);
  const maskRef=useRef<MaskHistory|null>(null),tapRun=useRef<AbortController|null>(null);
  const [tapNote,setTapNote]=useState<{kind:'busy'|'added'|'nothing'}|{kind:'problem';code:TestAiProblem}|null>(null);
  const remember=useCallback((id:string,blob:Blob)=>{if(!images.current.has(id)){images.current.set(id,{url:objectUrl(blob),blob});setUrls(new Map([...images.current].map(([k,v])=>[k,v.url])));}},[]);
@@ -183,18 +185,25 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
  const chosenStyle=STYLES.find(s=>s.id===style);
  const leaveProject=()=>{setProject(null);setVersions([]);setCurrent(null);setAskDelete(null);setPartial(null);};
 
- const choose=async(event:ChangeEvent<HTMLInputElement>)=>{
-  const picked=event.target.files?.[0];event.target.value='';if(!picked||busy)return;
-  setPhotoProblem(null);setStatus(null);
+ /** A decoded photo becomes the working photo (also after a turn or a crop). A new photo starts a new design. */
+ const showPhoto=async(pixels:Pixels,fresh:boolean)=>{
+  if(!aiSize(pixels.width,pixels.height)){setPhotoProblem('shape');return;}
+  const blob=await preview(pixels),url=objectUrl(blob);
+  revoke(photoUrlRef.current);photoUrlRef.current=url;photoBlob.current=blob;if(fresh)leaveProject();setPhoto(pixels);setPhotoUrl(url);
+  maskRef.current=null;setMaskTick(n=>n+1);
+ };
+ const choose=(event:ChangeEvent<HTMLInputElement>)=>{const picked=event.target.files?.[0];event.target.value='';if(picked)void take(picked);};
+ /** D100: a photo dropped on step 1 (computer) is checked exactly like a chosen one. */
+ const drop=(event:DragEvent<HTMLElement>)=>{event.preventDefault();setDropping(false);const picked=event.dataTransfer.files[0];if(picked)void take(picked);};
+ const take=async(picked:File)=>{
+  if(busy)return;
+  setPhotoProblem(null);setStatus(null);setCropping(false);
   const early=designFileProblem(picked);if(early){setPhotoProblem(early);return;}
   try{
    // A HEIC file without a type is given one, so the decoder is at least tried (Chrome usually cannot open HEIC).
    const typed=picked.type?picked:new File([picked],picked.name,{type:'image/heic'});
-   const pixels=await prepare(typed,LIMITS);
-   if(!aiSize(pixels.width,pixels.height)){setPhotoProblem('shape');return;}
-   const blob=await preview(pixels),url=objectUrl(blob);
    // A new photo starts a new design; the one shown before stays in My designs.
-   revoke(photoUrlRef.current);photoUrlRef.current=url;photoBlob.current=blob;leaveProject();setPhoto(pixels);setPhotoUrl(url);
+   await showPhoto(await prepare(typed,LIMITS),true);
   }catch(error){
    const code=error instanceof Error?error.message:'';setPhotoProblem(code==='type'||code==='size'||code==='small'?code:'decode');
   }
@@ -341,12 +350,22 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
   </div>}
   {!ai&&<p className="design-off" data-testid="design-off">{t('designOff')}</p>}
   {!store.persistent&&<p className="design-help" data-testid="design-not-kept">{t('designNotKept')}</p>}
-  <section className="design-step" aria-labelledby="design-step-photo">
+  <section className={dropping?'design-step design-dropping':'design-step'} aria-labelledby="design-step-photo" data-testid="design-photo-step"
+   onDragOver={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();setDropping(true);}}} onDragLeave={()=>setDropping(false)} onDrop={drop}>
    <h2 id="design-step-photo"><span className="design-num" aria-hidden="true">1</span>{t('designStepPhoto')}</h2>
    <ul className="design-tips" aria-label={t('designTipsLabel')}>{(['designTip1','designTip2','designTip3'] as const).map(tip=><li key={tip}>{t(tip)}</li>)}</ul>
-   <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" hidden data-testid="design-file" onChange={event=>{void choose(event);}}/>
-   {photo&&photoUrl&&<img className="design-thumb" src={photoUrl} alt={t('designPhotoAlt')}/>}
+   <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" hidden data-testid="design-file" onChange={choose}/>
+   {photo&&photoUrl&&!cropping&&<img className="design-thumb" src={photoUrl} alt={t('designPhotoAlt')}/>}
+   {/* D100: turn or crop only before the first design; afterwards every version is tied to this photo. */}
+   {photo&&photoUrl&&!project&&!busy&&(cropping
+    ?<PhotoCrop locale={locale} url={photoUrl} width={photo.width} height={photo.height} onCancel={()=>setCropping(false)} onUse={rect=>{setCropping(false);void showPhoto(cropPixels(photo,rect),false);}}/>
+    :<div className="design-actions design-photo-tools">
+     <button type="button" className="design-secondary" onClick={()=>{void showPhoto(rotatePixels(photo,-1),false);}}>{t('designRotateLeft')}</button>
+     <button type="button" className="design-secondary" onClick={()=>{void showPhoto(rotatePixels(photo,1),false);}}>{t('designRotateRight')}</button>
+     <button type="button" className="design-secondary" onClick={()=>setCropping(true)}>{t('designCrop')}</button>
+    </div>)}
    <button type="button" className={photo?'design-secondary design-wide':'primary-button design-wide'} disabled={busy} onClick={()=>file.current?.click()}><Icon name="photo"/>{photo?t('designPhotoChange'):t('designPhotoChoose')}</button>
+   <p className="design-help design-drop-hint">{t('designPhotoDrop')}</p>
    {photoProblem&&<p role="alert" className="design-problem">{t(`designPhoto_${photoProblem}`)}</p>}
   </section>
 
