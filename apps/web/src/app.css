@@ -1040,3 +1040,14 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .design-actions{display:flex;flex-wrap:wrap;gap:8px}
 .design-actions button{flex:1 1 140px;justify-content:center}
 @media(min-width:720px){.design-modes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* D96 AI Redesign: photo tips, garden checkboxes, side-by-side and full-screen compare. */
+.design-tips{display:grid;gap:4px;margin:0;padding-left:20px;font-size:14px;color:#3e5247}
+.design-full-row{width:100%}
+.design-chip input:disabled+span{opacity:.45;cursor:not-allowed}
+.design-side{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.design-side-item{margin:0;display:grid;gap:4px}.design-side-item figcaption{font-size:13px;color:#5b6a62;text-align:center}
+.design-fullscreen{position:fixed;inset:0;z-index:60;display:grid;place-items:center;align-content:center;gap:12px;padding:12px;background:#111}
+.design-fullscreen .design-side{width:min(100%,1400px)}
+.design-fullscreen .design-side-item figcaption{color:#ddd}
+.design-full-close{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;z-index:2}
+@media(min-width:600px){.design-side{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -11,10 +11,12 @@ export const MAX_DECODED_PIXELS=50_000_000;
 export type PhotoProblem='type'|'size'|'small'|'decode';
 
 /** Cheap checks before decoding: an image type, not empty, at most 15 MB (the same limit as Photo or sketch to plan). */
-export function checkPhotoFile(file:Pick<File,'type'|'size'>):PhotoProblem|null{
+export function checkPhotoFile(file:Pick<File,'type'|'size'>,maxBytes=MAX_PHOTO_BYTES):PhotoProblem|null{
  if(!file.type.startsWith('image/'))return 'type';
- return file.size<1||file.size>MAX_PHOTO_BYTES?'size':null;
+ return file.size<1||file.size>maxBytes?'size':null;
 }
+/** D96: other limits for a caller (AI Redesign: 25 MB and a short side of at least 512 px). */
+export interface PhotoLimits {readonly maxBytes:number;readonly minShort:number}
 /** The working size for a decoded photo: one uniform scale, never above 1, fitting 1536 × 1024 in either orientation. */
 export function workingSize(width:number,height:number):{width:number;height:number;scale:number}{
  if(!(width>0&&height>0)||!Number.isFinite(width)||!Number.isFinite(height))throw new Error('photo-size');
@@ -46,12 +48,12 @@ async function decodeUpright(file:Blob):Promise<Upright>{
  finally{URL.revokeObjectURL(url);}
 }
 /** Opens the photo at working size. Throws an Error whose message is a PhotoProblem. */
-export async function preparePhoto(file:File):Promise<Pixels>{
- const problem=checkPhotoFile(file);if(problem)throw new Error(problem);
+export async function preparePhoto(file:File,limits:PhotoLimits={maxBytes:MAX_PHOTO_BYTES,minShort:MIN_PHOTO_EDGE}):Promise<Pixels>{
+ const problem=checkPhotoFile(file,limits.maxBytes);if(problem)throw new Error(problem);
  let upright:Upright;try{upright=await decodeUpright(file);}catch{throw new Error('decode');}
  const canvas=document.createElement('canvas');
  try{
-  if(upright.width<MIN_PHOTO_EDGE||upright.height<MIN_PHOTO_EDGE)throw new Error('small');
+  if(Math.min(upright.width,upright.height)<Math.max(MIN_PHOTO_EDGE,limits.minShort))throw new Error('small');
   if(upright.width*upright.height>MAX_DECODED_PIXELS)throw new Error('size');
   const size=workingSize(upright.width,upright.height);canvas.width=size.width;canvas.height=size.height;
   const context=canvas.getContext('2d',{willReadFrequently:true});if(!context)throw new Error('decode');

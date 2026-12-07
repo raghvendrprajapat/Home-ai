@@ -8,7 +8,7 @@ import type {DesignChoice} from './redesign-client';
 
 // D95 AI Redesign client. Claude-authored builder tests with a fake transport (no network, no canvas).
 const photo:Pixels={width:600,height:400,data:new Uint8ClampedArray(600*400*4)};
-const choice:DesignChoice={mode:'interior',space:'living',style:'modern',mood:null,palette:null,strictness:'strict',note:''};
+const choice:DesignChoice={mode:'interior',space:'living',style:'modern',custom:'',mood:null,palette:null,strictness:'strict',elements:[],maintenance:null};
 const JPEG=[0xff,0xd8,0xff,0xe0,1,2,3,4,5];
 const jpegB64=btoa(String.fromCharCode(...JPEG));
 const transport=(status:number,body:unknown)=>{
@@ -19,9 +19,15 @@ const transport=(status:number,body:unknown)=>{
 const sizedJpeg=(size:(w:number,h:number,q:number)=>number)=>vi.fn(async(_p:Pixels,w:number,h:number,q:number)=>new Blob([new Uint8Array(size(w,h,q))],{type:'image/jpeg'}));
 
 describe('fields',()=>{
- it('always mode, space, style, strictness; mood, palette and note only when chosen; the note trimmed to 120',()=>{
+ it('always mode, space, style, strictness; custom words only with "my own style"; mood and palette only when chosen',()=>{
   expect(designFields(choice)).toEqual([['mode','interior'],['space','living'],['style','modern'],['strictness','strict']]);
-  expect(designFields({...choice,mood:'calm',palette:'sage',note:`  ${'x'.repeat(130)} `})).toEqual([['mode','interior'],['space','living'],['style','modern'],['strictness','strict'],['mood','calm'],['palette','sage'],['note','x'.repeat(120)]]);
+  expect(designFields({...choice,custom:'ignored',mood:'calm',palette:'sage-cream'})).toEqual([['mode','interior'],['space','living'],['style','modern'],['strictness','strict'],['mood','calm'],['palette','sage-cream']]);
+  expect(designFields({...choice,style:'custom',custom:`  ${'x'.repeat(310)} `})).toEqual([['mode','interior'],['space','living'],['style','custom'],['strictness','strict'],['custom','x'.repeat(300)]]);
+ });
+ it('garden: elements (at most 6) and maintenance are sent; for other modes they are never sent',()=>{
+  const garden={...choice,mode:'garden' as const,space:'',elements:['lawn','trees','path','deck','pergola','water','seating'],maintenance:'low'};
+  expect(designFields(garden)).toEqual([['mode','garden'],['space',''],['style','modern'],['strictness','strict'],['elements','lawn,trees,path,deck,pergola,water'],['maintenance','low']]);
+  expect(designFields({...garden,mode:'interior',space:'living'})).toEqual([['mode','interior'],['space','living'],['style','modern'],['strictness','strict']]);
  });
 });
 
@@ -29,7 +35,7 @@ describe('design',()=>{
  it('ONE POST to /room-ai/design with the code header, the photo as JPEG at the AI size, and the fields; returns the JPEG',async()=>{
   const {t,calls}=transport(200,{ok:true,image:jpegB64,width:992,height:672}),jpeg=sizedJpeg(()=>1000),phases:string[]=[];
   const ai=createRedesignAi({base:'https://x.example/api/',jpeg,transport:t,code:()=>'owner-code-2026'});
-  const image=await ai.design(photo,{...choice,palette:'wood'},new AbortController().signal,p=>phases.push(p));
+  const image=await ai.design(photo,{...choice,palette:'sandstone'},new AbortController().signal,p=>phases.push(p));
   expect(calls).toHaveLength(1);
   expect(calls[0]!.url).toBe('https://x.example/api/room-ai/design');
   expect(calls[0]!.headers).toEqual({'X-Room-AI-Code':'owner-code-2026'});

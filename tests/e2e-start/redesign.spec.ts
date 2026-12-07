@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 
-// D95 AI Redesign (third start-screen section) in AI test mode, against an in-test stand-in for /api/room-ai/design
+// D95/D96 AI Redesign (third start-screen section) in AI test mode, against an in-test stand-in for /api/room-ai/design
 // (page.route). No request ever reaches OpenAI: the "AI result" is a solid red JPEG made in the page.
 // Claude-authored builder test, not an independent fixture.
-const CODE = 'owner-code-2026', W = 600, H = 400;
-// aiSize(600, 400) = 992 × 672 (the same numbers as tests/e2e-ai-test/room-ai-test.spec.ts).
+const CODE = 'owner-code-2026', W = 768, H = 512;
+// D96: the short side must be at least 512 px. aiSize(768, 512) = 992 × 672: 768 × 512 has 393 216 px, below OpenAI's
+// 655 360 minimum, so it is scaled up by √(655 360 / 393 216) ≈ 1.291 to about 991.5 × 661 and rounded up to multiples
+// of 16 (992 × 672), the same numbers as aiSize(600, 400) in tests/e2e-ai-test/room-ai-test.spec.ts.
 const AIW = 992, AIH = 672;
 interface Part { readonly name: string; readonly filename: string | null; readonly type: string | null; readonly data: Buffer }
 function multipart(body: Buffer, contentType: string): Part[] {
@@ -63,11 +65,13 @@ for (const [label, viewport] of [['phone 360x800', { width: 360, height: 800 }],
     await page.getByText('Villa', { exact: true }).click();
     await page.getByText('Tropical', { exact: true }).click();
     await page.getByText('Bright & airy', { exact: true }).click();
-    await page.getByText('Sage green', { exact: true }).click();
+    await expect(page.getByTestId('design-style-description')).toBeVisible();
+    await page.getByText('Sage & Cream', { exact: true }).click();
     await page.getByText('Creative', { exact: true }).click();
-    await page.getByRole('textbox', { name: /Anything else/ }).fill('wooden gate');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     for (const name of ['Villa', 'Tropical']) expect((await page.getByText(name, { exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.getByText('My own style', { exact: true }).click();
+    await page.getByRole('textbox', { name: /Describe your style/ }).fill('teak wood gate & jaali <b>');
     await page.getByRole('button', { name: 'Make design', exact: true }).click();
     await page.getByRole('textbox', { name: 'Private AI code' }).fill(CODE);
     await page.getByRole('button', { name: 'Use this code', exact: true }).click();
@@ -78,26 +82,63 @@ for (const [label, viewport] of [['phone 360x800', { width: 360, height: 800 }],
     expect(seen).toHaveLength(1);
     const { code, parts } = seen[0]!, field = (name: string) => parts.find(p => p.name === name)?.data.toString('utf8');
     expect(code).toBe(CODE);
-    expect(parts.map(p => p.name)).toEqual(['room', 'mode', 'space', 'style', 'strictness', 'mood', 'palette', 'note']);
-    expect([field('mode'), field('space'), field('style'), field('strictness'), field('mood'), field('palette'), field('note')]).toEqual(['exterior', 'villa', 'tropical', 'creative', 'airy', 'sage', 'wooden gate']);
+    expect(parts.map(p => p.name)).toEqual(['room', 'mode', 'space', 'style', 'strictness', 'custom', 'mood', 'palette']);
+    // The words are sent as typed (the server cleans them); the server test checks the cleaning.
+    expect([field('mode'), field('space'), field('style'), field('strictness'), field('custom'), field('mood'), field('palette')]).toEqual(['exterior', 'villa', 'custom', 'creative', 'teak wood gate & jaali <b>', 'airy', 'sage-cream']);
     const room = parts[0]!;
     expect([room.filename, room.type]).toEqual(['room.jpg', 'image/jpeg']);
     expect(jpegSize(room.data)).toEqual([AIW, AIH]);
-    // The answer is shown over the photo's own frame (600 × 400 shape) and its pixels really are the red AI picture.
+    // The answer is shown over the photo's own frame (768 × 512 shape) and its pixels really are the red AI picture.
     const frame = (await page.getByTestId('design-compare').boundingBox())!;
     expect(Math.abs(frame.width / frame.height - W / H)).toBeLessThan(.02);
     const red = await page.getByTestId('design-image').evaluate((img: HTMLImageElement) => { const c = document.createElement('canvas'); c.width = 4; c.height = 4; const g = c.getContext('2d')!; g.drawImage(img, 0, 0, 4, 4); return [...g.getImageData(1, 1, 1, 1).data.slice(0, 3)]; });
     expect(Math.abs(red[0]! - 200) + Math.abs(red[1]! - 30) + Math.abs(red[2]! - 30)).toBeLessThan(30);
-    expect(page.getByRole('slider', { name: 'Before and after divider' })).toBeTruthy();
+    // D96 keyboard: arrows move 5 %, Shift+arrow 25 %.
+    const slider = page.getByRole('slider', { name: 'Before and after divider' });
+    await slider.focus(); await page.keyboard.press('ArrowRight');
+    await expect(slider).toHaveAttribute('aria-valuenow', '55');
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect(slider).toHaveAttribute('aria-valuenow', '30');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    // Side by side shows both pictures next to each other (or one above the other on a phone); full screen fills the window.
+    await page.getByText('Side by side', { exact: true }).click();
+    await expect(page.getByTestId('design-side').getByRole('img')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.getByText('Slider', { exact: true }).click();
+    await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+    const full = (await page.getByTestId('design-fullscreen').boundingBox())!;
+    expect([Math.round(full.width), Math.round(full.height)]).toEqual([viewport.width, viewport.height]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('design-fullscreen')).toHaveCount(0);
     // A second version: no code or consent again, one more request.
     await page.getByRole('button', { name: 'Make another version', exact: true }).click();
-    await expect(page.getByText('Version 2: Tropical', { exact: true })).toBeVisible();
+    await expect(page.getByText('Version 2: My own style', { exact: true })).toBeVisible();
     expect(seen).toHaveLength(2);
     await page.getByRole('button', { name: 'Back to the start screen', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'What would you like to do?', exact: true })).toBeVisible();
   });
 }
+
+test('D96: garden: optional type, up to 6 elements and a care level are sent; a photo with a short side under 512 px is refused', async ({ page }) => {
+  await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
+  await openRedesign(page);
+  const result = await picture(page, 'ai'), seen = await fakeDesign(page, () => ({ status: 200, body: { ok: true, image: result.toString('base64'), width: AIW, height: AIH } }));
+  const small = Buffer.from((await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 500; c.getContext('2d')!.fillRect(0, 0, 900, 500); return c.toDataURL('image/png'); })).split(',')[1]!, 'base64');
+  await page.getByTestId('design-file').setInputFiles({ name: 'small.png', mimeType: 'image/png', buffer: small });
+  await expect(page.getByRole('alert')).toHaveText('This photo is too small. Its short side must be at least 512 pixels.');
+  await page.getByTestId('design-file').setInputFiles({ name: 'room.png', mimeType: 'image/png', buffer: await picture(page, 'room') });
+  await expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible();
+  await page.getByText('Garden or outdoor space', { exact: true }).click();
+  await page.getByText('Rooftop', { exact: true }).click();
+  for (const name of ['Lawn', 'Trees', 'Seating', 'Lighting', 'Path', 'Pergola']) await page.getByText(name, { exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Deck' })).toBeDisabled();
+  await page.getByText('Low care', { exact: true }).click();
+  await page.getByRole('button', { name: 'Make design', exact: true }).click();
+  await expect(page.getByTestId('design-result')).toBeVisible();
+  const parts = seen[0]!.parts, field = (name: string) => parts.find(p => p.name === name)?.data.toString('utf8');
+  expect(parts.map(p => p.name)).toEqual(['room', 'mode', 'space', 'style', 'strictness', 'elements', 'maintenance']);
+  expect([field('mode'), field('space'), field('elements'), field('maintenance')]).toEqual(['garden', 'rooftop', 'lawn,trees,seating,lighting,path,pergola', 'low']);
+});
 
 test('D95: a server that is not set up shows the same honest message as AI preview, and nothing is retried', async ({ page }) => {
   await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
