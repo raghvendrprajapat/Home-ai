@@ -5,10 +5,11 @@ import type { IconName } from '../ui/Icon';
 import { useUi } from '../ui/state';
 import { LanguageToggle } from './LanguageToggle';
 
-type Choice = 'room' | 'planner' | 'redesign';
+type Choice = 'room' | 'planner' | 'redesign' | 'repair';
 const cards: readonly { id: Choice; icon: IconName; title: MessageKey; lead: MessageKey; steps: readonly MessageKey[]; note: MessageKey; cta: MessageKey }[] = [
   { id: 'room', icon: 'photo', title: 'startRoomTitle', lead: 'startRoomLead', steps: ['startRoomStep1', 'startRoomStep2', 'startRoomStep3'], note: 'startRoomNote', cta: 'startRoomCta' },
   { id: 'redesign', icon: 'copilot', title: 'startDesignTitle', lead: 'startDesignLead', steps: ['startDesignStep1', 'startDesignStep2', 'startDesignStep3'], note: 'startDesignNote', cta: 'startDesignCta' },
+  { id: 'repair', icon: 'materials', title: 'startRepairTitle', lead: 'startRepairLead', steps: ['startRepairStep1', 'startRepairStep2', 'startRepairStep3'], note: 'startRepairNote', cta: 'startRepairCta' },
   { id: 'planner', icon: 'home', title: 'startHomeTitle', lead: 'startHomeLead', steps: ['startHomeStep1', 'startHomeStep2', 'startHomeStep3'], note: 'startHomeNote', cta: 'startHomeCta' },
 ];
 

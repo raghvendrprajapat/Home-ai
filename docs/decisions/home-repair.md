@@ -26,4 +26,9 @@ The owner then answered four questions:
 
 ## Card entries
 
-(none yet)
+### HR01 (2026-12-14)
+- `Section` gains `'repair'`; the start screen gets a fourth card placed between AI Redesign and Home Planner (icon `materials`, an existing one; no icon library added).
+- `RepairPage` is imported eagerly in `HomeRoot`, exactly like `RedesignPage` and `RoomVisualizerPage` (the card said "lazy-load if the others do"; they do not).
+- The page reuses the existing `room-steps` list style and the `roomStepsLabel` key ("Steps" / "चरण"); only the new keys were added.
+- No existing test needed a change: nothing asserted three cards.
+- The Hindi texts are first drafts; the owner's Hindi check is O-R8.

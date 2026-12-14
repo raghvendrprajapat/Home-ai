@@ -1,8 +1,8 @@
 import { createContext } from 'react';
 import type { MutableRefObject } from 'react';
 
-/** D93: the places the app can be: the start screen and its separate sections (D95 added AI Redesign). */
-export type Section = 'home' | 'planner' | 'room' | 'redesign';
+/** D93: the places the app can be: the start screen and its separate sections (D95 added AI Redesign, D101 Home repair check). */
+export type Section = 'home' | 'planner' | 'room' | 'redesign' | 'repair';
 
 /**
  * Given to the Home Planner while it runs under the start screen. `goHome` goes back one history step (the Android back
