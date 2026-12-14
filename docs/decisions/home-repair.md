@@ -32,3 +32,8 @@ The owner then answered four questions:
 - The page reuses the existing `room-steps` list style and the `roomStepsLabel` key ("Steps" / "चरण"); only the new keys were added.
 - No existing test needed a change: nothing asserted three cards.
 - The Hindi texts are first drafts; the owner's Hindi check is O-R8.
+
+### HR02 (2026-12-14)
+- App list `apps/web/src/repair/trades.ts` (plain data, labels en + hi, group, referral-only flag) and server list `server/vercel/repair/trades.ts` (ids as `as const` tuples, `normalizeTrade`). `trades.test.ts` checks both lists are identical, as for the AI Redesign catalogue.
+- Exactly the 21 trades of R2 and 14 problem kinds of R3; nothing added. Referral-only: `electrician` and `lpg_emergency` (D101-3).
+- Hindi labels are first drafts (owner check O-R8).
