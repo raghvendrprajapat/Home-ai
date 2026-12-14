@@ -9,6 +9,7 @@ Both agents read this file. Codex reads `AGENTS.md` automatically. Claude Code r
 | `docs/combined-research.md` | The product + engineering spec (merged Claude + Codex research). Task IDs (PHx-Tyy), requirements (PRD-FR/NFR), decisions (ADR), tests (GEO/SYNC/REN/REL/SEC/UX/AI/MON/DM/PERF/AST) all come from here |
 | `docs/build-process-guide.md` | How we work: task cycle, prompts, reviews, phone testing, safety |
 | `docs/examples/sample-project.json` + `project.schema.json` | Validated example project (fixture) |
+| `docs/plan/home-repair/README.md` | D101 Home repair check: builder rules, requirements, cards HR01–HR19, status. Read it for any HRxx card |
 
 If code, this file and the spec disagree, investigate and record a reasoned resolution under D17. Ask only when necessary information or authorization is missing; never silently change accepted fixtures or product scope.
 
