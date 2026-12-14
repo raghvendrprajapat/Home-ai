@@ -13,8 +13,8 @@ Benchmarks stay `UNVERIFIED` or `BLOCKED` until a recorded run exists.
 
 | Card | Title | Risk | Depends | Status | PR | Tests added (unit / e2e) | Notes |
 |---|---|---|---|---|---|---|---|
-| HR01 | Fourth start-screen section | LOW | – | MERGED | (this card's squash commit) | 2 unit / 3 e2e | Eager import like the other sections; no existing test changed |
-| HR02 | Trades and problem kinds | LOW | HR01 | NOT_STARTED | | | |
+| HR01 | Fourth start-screen section | LOW | – | MERGED | #163 | 2 unit / 3 e2e | Eager import like the other sections; no existing test changed |
+| HR02 | Trades and problem kinds | LOW | HR01 | MERGED | (this card's squash commit) | 10 unit / 0 e2e | Hindi labels are drafts (O-R8) |
 | HR03 | Safety engine + device pre-check | HIGH | HR02 | NOT_STARTED | | | |
 | HR04 | Schema, validator, post-processing | HIGH | HR03 | NOT_STARTED | | | |
 | HR05 | Masking | HIGH | HR01 | NOT_STARTED | | | |
@@ -38,8 +38,8 @@ Benchmarks stay `UNVERIFIED` or `BLOCKED` until a recorded run exists.
 | Req | Cards | Status | Benchmark |
 |---|---|---|---|
 | R1 Entry | HR01 | IMPLEMENTED (shell; Home/Back/Hindi tested) | – |
-| R2 Trades | HR02 | NOT_STARTED | – |
-| R3 Problem kinds | HR02 | NOT_STARTED | – |
+| R2 Trades | HR02 | IMPLEMENTED | – |
+| R3 Problem kinds | HR02 | IMPLEMENTED | – |
 | R4 Photos | HR07 | NOT_STARTED | – |
 | R5 Details + masking | HR05, HR08 | NOT_STARTED | masking recall: UNVERIFIED |
 | R6 AI answer | HR04, HR06 | NOT_STARTED | – |
