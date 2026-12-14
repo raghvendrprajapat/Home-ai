@@ -7,6 +7,7 @@ import { useUi } from '../ui/state';
 import { HomeFlowContext } from './flow';
 import type { HomeFlow, Section } from './flow';
 import { RedesignPage } from '../redesign/RedesignPage';
+import { RepairPage } from '../repair/RepairPage';
 import { RoomVisualizerPage } from './RoomVisualizerPage';
 import { StartScreen } from './StartScreen';
 
@@ -40,6 +41,7 @@ export function HomeRoot() {
     {section === 'home' && <StartScreen onOpen={open} />}
     {section === 'room' && <RoomVisualizerPage onHome={flow.goHome} />}
     {section === 'redesign' && <RedesignPage onHome={flow.goHome} />}
+    {section === 'repair' && <RepairPage onHome={flow.goHome} />}
     {section === 'planner' && startup && <ErrorBoundary session={null}><WorkspaceRoot startup={startup} /></ErrorBoundary>}
   </HomeFlowContext.Provider>;
 }
