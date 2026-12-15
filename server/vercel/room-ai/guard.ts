@@ -44,10 +44,11 @@ export class Window {
  * these only slow down a burst or a code-guessing loop. The real spend control in test mode is the
  * secret access code plus the budget limits the owner sets in the OpenAI and fal dashboards (where available).
  */
-export interface Limits { readonly edit: Window; readonly segment: Window; readonly wrongCode: Window }
-export const newLimits = (): Limits => ({ edit: new Window(6, 60_000), segment: new Window(30, 60_000), wrongCode: new Window(10, 10 * 60_000) });
+/** D109: `plan` counts the text answers of the reality planner (cheaper than an image, so a few more are allowed). */
+export interface Limits { readonly edit: Window; readonly segment: Window; readonly plan: Window; readonly wrongCode: Window }
+export const newLimits = (): Limits => ({ edit: new Window(6, 60_000), segment: new Window(30, 60_000), plan: new Window(10, 60_000), wrongCode: new Window(10, 10 * 60_000) });
 
-export type Need = 'openai' | 'fal';
+export type Need = 'openai' | 'fal' | 'plan';
 export interface Passed { readonly bytes: Uint8Array; readonly reply: (body: unknown, status?: number) => Response; readonly key: string }
 
 export async function gate(request: Request, deps: Deps, need: Need, bodyLimit: number): Promise<Passed | Response> {
@@ -56,13 +57,13 @@ export async function gate(request: Request, deps: Deps, need: Need, bodyLimit: 
   if (request.method === 'OPTIONS') return new Response(null, { status: ok ? 204 : 403, headers: cors });
   if (request.method !== 'POST') return reply({ ok: false, code: 'INVALID_REQUEST' }, 405);
   if (!ok) return reply({ ok: false, code: 'ORIGIN' }, 403);
-  const key = (need === 'openai' ? env.OPENAI_API_KEY : env.FAL_KEY)?.trim() ?? '', code = env.AI_ACCESS_CODE?.trim() ?? '';
+  const key = (need === 'fal' ? env.FAL_KEY : env.OPENAI_API_KEY)?.trim() ?? '', code = env.AI_ACCESS_CODE?.trim() ?? '';
   if (!key || code.length < MIN_CODE_LENGTH) return reply({ ok: false, code: 'NOT_SET_UP' }, 503);
   const now = deps.now();
   if (deps.limits.wrongCode.full(now)) return reply({ ok: false, code: 'BUSY' }, 429);
   const given = request.headers.get(CODE_HEADER) ?? '';
   if (given.length > 200 || !(await sameCode(given, code))) { deps.limits.wrongCode.take(now); return reply({ ok: false, code: 'WRONG_CODE' }, 401); }
-  if (!(need === 'openai' ? deps.limits.edit : deps.limits.segment).take(now)) return reply({ ok: false, code: 'BUSY' }, 429);
+  if (!(need === 'openai' ? deps.limits.edit : need === 'plan' ? deps.limits.plan : deps.limits.segment).take(now)) return reply({ ok: false, code: 'BUSY' }, 429);
   const bytes = await readBody(request, bodyLimit);
   if (!bytes) return reply({ ok: false, code: 'TOO_BIG' }, 413);
   return { bytes, reply, key };
