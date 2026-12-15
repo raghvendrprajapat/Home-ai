@@ -51,6 +51,14 @@ describe('reality client',()=>{
   expect(readGuide({tasks:[task({help:'anyone'})]},'en',5)).toBeNull();
   expect(readGuide({tasks:'none'},'hi',5)).toEqual({tasks:[],language:'hi',createdAt:5});
  });
+ it('scenario-test finding: bad colour entries never push out good ones, and over-long hex values are refused, not cut',()=>{
+  expect(readInspiration({colours:['x','y','z','#aabbccdd','1','2','#112233',' #445566 '],materials:[],style:''}).colours).toEqual(['#112233','#445566']);
+ });
+ it('scenario-test finding: a guide keeps only the known fields (an extra quantity or price never reaches the phone)',()=>{
+  const g=readGuide({tasks:[task({quantity:'20 litres',materials:[{name:'Primer',purpose:'Seal',quantity:'2 tins',price:900}]})]},'en',5);
+  expect(g).toEqual({tasks:[task({materials:[{name:'Primer',purpose:'Seal'}]})],language:'en',createdAt:5});
+  expect(JSON.stringify(g)).not.toMatch(/quantity|price|litres|tins/);
+ });
  it('guide payload: confirmed changes only, area in sq ft when measured, room in feet to 0.1, chosen material level',()=>{
   let list:PlanChange[]=addChange([],'floor-tiles',()=>'f1');
   list=addChange(list,'paint',()=>'p1');list=editChange(list,'p1',{state:'retained'});

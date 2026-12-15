@@ -5,7 +5,7 @@ import type {PlanChange,Proposal} from './changes';
 import {AI_NOTE_KINDS} from './feasibility';
 import type {AiNote} from './feasibility';
 import {isGuide} from './guide';
-import type {Guide} from './guide';
+import type {Guide,GuideMaterial} from './guide';
 import {areaOf,sqFt} from './measure';
 import type {ChangeSize,Room} from './measure';
 import {isChangeKind} from './model';
@@ -39,13 +39,20 @@ export function readAnalysis(body:Record<string,unknown>):Analysis{
  return {proposals,notes};
 }
 export function readInspiration(body:Record<string,unknown>):InspirationReading{
- const colours=strings(body.colours,6,7).map(c=>c.toLowerCase()).filter(c=>/^#[0-9a-f]{6}$/.test(c));
+ // Only whole #rrggbb values count, and a bad entry never takes the place of a good one.
+ const colours=(Array.isArray(body.colours)?body.colours:[]).flatMap(c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c.trim())?[c.trim().toLowerCase()]:[]).slice(0,6);
  return {colours,materials:strings(body.materials,6,80),style:typeof body.style==='string'?body.style.trim().slice(0,200):''};
 }
-/** The guide as the app keeps it, or null when the answer does not fit the guide format. */
+/** The guide as the app keeps it (known fields only), or null when the answer does not fit the guide format. */
 export function readGuide(body:Record<string,unknown>,lang:Lang,now:number):Guide|null{
  const guide={tasks:Array.isArray(body.tasks)?body.tasks:[],language:lang,createdAt:now};
- return isGuide(guide)?guide:null;
+ if(!isGuide(guide))return null;
+ return {language:lang,createdAt:now,tasks:guide.tasks.map(t=>({
+  id:t.id,changeIds:[...t.changeIds],general:t.general,phase:t.phase,title:t.title,why:t.why,where:t.where,
+  materials:t.materials.map((m:GuideMaterial)=>({name:m.name,purpose:m.purpose})),tools:[...t.tools],prep:[...t.prep],steps:[...t.steps],
+  help:t.help,helpWhy:t.helpWhy,dependsOn:[...t.dependsOn],output:t.output,checklist:[...t.checklist],cautions:[...t.cautions],
+  electrician:t.electrician,...(t.wiringRemoved===undefined?{}:{wiringRemoved:t.wiringRemoved}),
+ }))};
 }
 
 const ROUND=(mm:number|undefined)=>mm===undefined?null:Math.round(mm/304.8*10)/10;

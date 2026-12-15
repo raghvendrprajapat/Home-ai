@@ -56,3 +56,22 @@ Fetched from the official docs on 2026-12-15:
   before and after cutting so markup characters cannot split a price and join it again (found by the test helper).
 - **The app checks again.** `reality-client.ts` keeps only known kinds, targets, confidences and note kinds, and a guide
   must pass `isGuide`; the screen then runs `enforce` (help floor, electrician card, only confirmed changes, order).
+
+## DR4 and DR5 decisions (2026-12-15)
+
+- **Opening the planner keeps the design.** A plan needs a saved design, so when nothing is kept yet the result on
+  screen is kept as an option when the planner opens (only once per result).
+- **Kept items go to the guide as "keep".** Changes the customer marked "keep as it is" are sent to the guide step
+  as a `keep` list, and the prompt tells the AI not to write any task that replaces, repaints or changes them
+  (Part 11). The app also drops any task linked only to a kept item.
+- **No AI → only a message.** Without the test-mode access, the AI buttons show "AI needed"; the change list, sizes,
+  areas, checks, budget choice and progress keep working (D109-9).
+- **AI confidence outside high/medium/low is dropped by the reader, not shown as low.** The server's strict schema
+  allows only those three words, so this cannot normally happen; dropping is the safer choice when it does. Inside
+  the change list an unknown confidence still becomes "low" (`mergeProposals`).
+- **Inspiration colours** (scenario-test finding): only whole `#rrggbb` values count; a bad entry no longer uses up
+  one of the six places, and a longer value such as `#aabbccdd` is refused instead of cut.
+- **Guide fields** (scenario-test finding): `readGuide` now keeps only the known guide fields, so an extra
+  `quantity` or `price` field from an answer never reaches the phone, even though the server already removes them.
+- **The AI journey's browser tests live in the start-screen suite**, which is built with AI test mode on and fakes
+  `/api` with `page.route`; the plan named the AI test-mode suite. Both builds turn the same switch on.
