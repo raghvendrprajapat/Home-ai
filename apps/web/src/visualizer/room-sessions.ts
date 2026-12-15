@@ -1,4 +1,6 @@
 import type {Quad} from './homography';
+import {isLayerList} from './layers';
+import type {LayerChange} from './layers';
 
 /**
  * D87 Room photo sessions kept on this device (never uploaded, never part of the project). When the person keeps an
@@ -8,7 +10,8 @@ import type {Quad} from './homography';
  * with a small summary record per session so the "Recent room photos" list never loads the photos themselves.
  */
 export const MAX_SESSIONS=10,MAX_SESSION_OPTIONS=4,DB_NAME='gharplan-room-photos';
-export interface SavedOption {readonly id:string;readonly label:string;readonly jpeg:Uint8Array}
+/** D109: `changes` lists what this option changed (walls, floor…); options saved before D109 have none. */
+export interface SavedOption {readonly id:string;readonly label:string;readonly jpeg:Uint8Array;readonly changes?:readonly LayerChange[]}
 export interface RoomSession {
  readonly id:string;readonly savedAt:number;readonly width:number;readonly height:number;
  /** The working-size photo as JPEG bytes. */
@@ -39,7 +42,7 @@ export function isRoomSession(v:unknown):v is RoomSession{
  const s=v as Record<string,unknown>;
  return typeof s.id==='string'&&typeof s.savedAt==='number'&&Number.isSafeInteger(s.width)&&Number.isSafeInteger(s.height)&&(s.width as number)>0&&(s.height as number)>0
   &&isBytes(s.photo)&&s.photo.length>0&&isBytes(s.mask)&&(s.plane===null||Array.isArray(s.plane)&&s.plane.length===4&&s.plane.every(isPoint))
-  &&Array.isArray(s.options)&&s.options.length<=MAX_SESSION_OPTIONS&&s.options.every(o=>!!o&&typeof o==='object'&&typeof o.id==='string'&&typeof o.label==='string'&&isBytes(o.jpeg)&&o.jpeg.length>0);
+  &&Array.isArray(s.options)&&s.options.length<=MAX_SESSION_OPTIONS&&s.options.every(o=>!!o&&typeof o==='object'&&typeof o.id==='string'&&typeof o.label==='string'&&isBytes(o.jpeg)&&o.jpeg.length>0&&(o.changes===undefined||isLayerList(o.changes)));
 }
 /** The sessions to remove so that at most `max` stay: the oldest first, never the one just saved. */
 export function sessionsToEvict(list:readonly Pick<RoomSessionSummary,'id'|'savedAt'>[],keep:string,max=MAX_SESSIONS):string[]{

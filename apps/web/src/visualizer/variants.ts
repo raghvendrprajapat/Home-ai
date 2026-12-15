@@ -1,9 +1,12 @@
+import type {LayerChange} from './layers';
+
 /**
  * D85 Room photo: kept results ("Tile A", "Tile B") for comparison, at most MAX_VARIANTS. Each keeps only a compressed
  * image (a few hundred KB), not raw pixels, so four variants stay cheap on a budget phone. Visualizer memory only.
  */
 export const MAX_VARIANTS=4,MAX_VARIANT_LABEL=24;
-export interface Variant {readonly id:string;readonly label:string;readonly blob:Blob;readonly url:string}
+/** D109: `changes` = what this option changed, in order (empty for options saved before D109). */
+export interface Variant {readonly id:string;readonly label:string;readonly blob:Blob;readonly url:string;readonly changes?:readonly LayerChange[]}
 
 /** A short label: trimmed, single-spaced, at most 24 characters; empty falls back to the given default. */
 export function variantLabel(raw:string,fallback:string):string{
