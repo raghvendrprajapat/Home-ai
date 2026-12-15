@@ -71,7 +71,7 @@ Browser tests (Playwright, Chromium, local):
      clear reading showed 2 colour swatches.
 - Whole start-screen suite: 38 passed. Room-photo suite: 10 passed. AI test-mode suite: 5 passed.
 - GitHub CI: all 10 checks green on DR1, DR2 and DR3 (Check, Acceptance, three browser shards, start screen, AI
-  test mode, Cloud database, Android debug, Vercel preview). DR4 and DR5 CI results are in their PRs.
+  test mode, Cloud database, Android debug, Vercel preview). DR4 (#178): all 10 green after one re-run of "Android debug", whose first try failed on Maven Central "429 Too Many Requests" before anything was built. DR5 CI results are in its PR.
 
 The 12 scenarios (`scenarios.test.ts`, the real app functions with fake AI answers; expected numbers worked out by
 hand in comments):
