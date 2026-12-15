@@ -75,6 +75,20 @@ const FINISHES:readonly {id:string;file:string}[]=[
 ];
 /** D107 quick details: one tap adds the words (in the person's language) to the details box. */
 const DETAIL_CHIPS=['vizDetail_glossy','vizDetail_matte','vizDetail_2x2','vizDetail_1x1','vizDetail_4x2','vizDetail_wood','vizDetail_half'] as const;
+/**
+ * D110: what the chosen area is comes first (owner, 2026-12-15: "material choose karne se pahle floor, wall, ceiling
+ * etc choose karne ka option do"). The choice sets the usual material type and puts the finishes that suit it first.
+ */
+const SURFACE_MODE:Readonly<Record<Target,Mode>>={wall:'paint',floor:'pattern',ceiling:'paint',wardrobe:'pattern',cabinet:'pattern',door:'pattern',furniture:'pattern',other:'paint'};
+const SURFACE_FINISHES:Readonly<Record<Target,readonly string[]>>={
+ wall:['m_wallpaper_linen','m_tile_vitrified','m_tile_terracotta','m_marble_white','m_marble_charcoal','m_wood_laminate'],
+ floor:['m_tile_vitrified','m_tile_terracotta','m_wood_laminate','m_wood_walnut','m_marble_white','m_marble_charcoal'],
+ ceiling:['m_wood_laminate','m_wood_walnut','m_wallpaper_linen'],
+ wardrobe:['m_wood_laminate','m_wood_walnut','m_marble_white'],cabinet:['m_wood_laminate','m_wood_walnut','m_marble_white','m_marble_charcoal'],door:['m_wood_laminate','m_wood_walnut'],
+ furniture:['m_wood_laminate','m_wood_walnut','m_marble_white','m_marble_charcoal'],other:FINISHES.map(f=>f.id),
+};
+/** The app finishes that suit a surface (`suited`), or the rest (shown under "More finishes"). */
+const finishesFor=(target:Target,suited:boolean)=>suited?SURFACE_FINISHES[target].map(id=>FINISHES.find(f=>f.id===id)!):FINISHES.filter(f=>!SURFACE_FINISHES[target].includes(f.id));
 const PAINTS=surfaceLibrary.filter(e=>e.material.id.startsWith('m_paint_')||e.material.id==='m_ext');
 const bytesOf=async(blob:Blob)=>new Uint8Array(await blob.arrayBuffer());
 const jpegBlob=(bytes:Uint8Array)=>new Blob([bytes as Uint8Array<ArrayBuffer>],{type:'image/jpeg'});
@@ -125,7 +139,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  const [mode,setMode]=useState<Mode>('paint'),[paint,setPaint]=useState(PAINTS.find(e=>e.material.id==='m_paint_blue')?.material.baseColor??'#bcd7ea');
  const [pattern,setPattern]=useState<Pattern|null>(null),[patternNote,setPatternNote]=useState<'loading'|PhotoProblem|null>(null),[patternSize,setPatternSize]=useState(160),[turn,setTurn]=useState(false),[grout,setGrout]=useState(false),[groutColour,setGroutColour]=useState('#d9d6cf');
  const [picture,setPicture]=useState<Pixels|null>(null),[pictureNote,setPictureNote]=useState<PhotoProblem|null>(null);
- const [result,setResult]=useState<SurfaceEditResult|null>(null),[resultLayers,setResultLayers]=useState<readonly LayerChange[]|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState<{key:'vizRendering'|'vizRenderFailed'|'vizNeedArea'|'vizNeedPattern'|'vizNeedPicture'|'vizNeedCorners'|'vizKeepFull'}|{key:'vizRendered';ms:number}|null>(null);
+ const [result,setResult]=useState<SurfaceEditResult|null>(null),[resultLayers,setResultLayers]=useState<readonly LayerChange[]|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState<{key:'vizRendering'|'vizRenderFailed'|'vizNeedArea'|'vizNeedPattern'|'vizNeedPicture'|'vizNeedCorners'|'vizKeepFull'|'vizNeedSurface'}|{key:'vizRendered';ms:number}|null>(null);
  const [step,setStep]=useState<Step>(session?.options.length?'result':'area');
  const [stage,setStage]=useState<Stage>('area'),[variants,setVariants]=useState<Variant[]>([]),[optionName,setOptionName]=useState(''),[pairA,setPairA]=useState(''),[pairB,setPairB]=useState('');
  const [saveState,setSaveState]=useState<SaveOutcome|'busy'|null>(null),[shareable]=useState(canShareImages);
@@ -137,7 +151,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  // D86 AI (server provider): only with cloud set up and a signed-in person; the offline engine above stays the default.
  const cloudState=useSyncExternalStore(cloud?.subscribe??noSubscription,cloud?.getSnapshot??cloudOff),userId=cloudState.status==='signed-in'?cloudState.user?.id??null:null;
  const [waker]=useState(()=>new Waker()),[roomAi,setRoomAi]=useState<RoomAi|null>(null),[quota,setQuota]=useState<AiQuota|'loading'|'failed'|null>(null);
- const [target,setTarget]=useState<Target>('wall'),surface=aiSurface(target),[aiBusy,setAiBusy]=useState(false),[aiNote,setAiNote]=useState<AiNote|null>(null),[tapNote,setTapNote]=useState<TapNote>(null);
+ const [target,setTarget]=useState<Target|null>(null),surface=aiSurface(target??'other'),[aiBusy,setAiBusy]=useState(false),[aiNote,setAiNote]=useState<AiNote|null>(null),[tapNote,setTapNote]=useState<TapNote>(null);
  const [consent,setConsent]=useState<(()=>void)|null>(null),aiRun=useRef<AbortController|null>(null),aiAttempt=useRef<AiSurfaceRequest|null>(null),tapRun=useRef<AbortController|null>(null);
  const photoKey=`${file.name}:${file.size}:${file.lastModified}`;
  // D92 AI test mode state: the device's access code, the code prompt, the running preview (one at a time).
@@ -273,6 +287,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
   catch(error){if(ticket===referenceTicket.current)setPatternNote(problemOf(error));}
  };
  const finishBlob=async(file:string)=>{const base=new URL(import.meta.env.BASE_URL,window.location.href),response=await fetch(new URL(`textures/${file}/color.jpg`,base));if(!response.ok)throw new Error('pattern');return response.blob();};
+ const finishButton=(f:{id:string;file:string})=>{const entry=[...surfaceLibrary,...surfaceTextureLibrary].find(e=>e.material.id===f.id)!,name=surfaceMaterialName(entry.material,locale);return <button key={f.id} aria-pressed={pattern?.name===name} onClick={()=>{void loadPattern(name,surfaceMaterialName(entry.material,'en'),f.id,finishBlob(f.file));}}><span className="viz-chip" style={{backgroundColor:entry.material.baseColor}} aria-hidden="true"/>{name}</button>;};
  const loadPicture=async(chosen:File|undefined)=>{if(!chosen)return;setStatus(null);try{setPicture(await prepareReference(chosen,1024));setPictureNote(null);}catch(error){setPicture(null);setPictureNote(problemOf(error));}};
  /** D106: a picture needs the 4 corners; this takes the person straight to that tool. */
  const startCorners=()=>{setTool('corners');setCorners([]);setCornerNote(null);setStage('area');setStep('area');setStatus(null);};
@@ -281,8 +296,12 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  /** "Next" from the area step: only with an area chosen (the material step can still be opened from its tab). */
  const toMaterial=()=>{if(!history.current||history.current.isEmpty()){setStatus({key:'vizNeedArea'});return;}goStep('material');};
 
+ /** D110: the surface chosen on the material step (the material controls appear only after it is chosen). */
+ const chosenTarget=():Target=>target??'other';
+ const pickSurface=(next:Target)=>{if(next!==target)setMode(SURFACE_MODE[next]);setTarget(next);setStatus(null);};
  /** D109: the record of the change the current material makes on the chosen area. */
  const currentChange=(ai:boolean):LayerChange=>{
+  const target=chosenTarget();
   const paintEntry=PAINTS.find(e=>e.material.baseColor.toLowerCase()===paint.toLowerCase());
   if(mode==='paint')return {target,kind:'paint',material:paintEntry?.material.id??'custom',colour:paint.toLowerCase(),label:layerLabel(paintEntry?surfaceMaterialName(paintEntry.material,'en'):'custom colour'),ai};
   if(mode==='pattern')return {target,kind:'pattern',material:pattern?.id??'upload',colour:null,label:layerLabel(pattern?.en??'uploaded sample'),ai};
@@ -292,6 +311,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  const show=async()=>{
   const h=history.current;if(!photo||!h||busy)return;
   if(h.isEmpty()){setStatus({key:'vizNeedArea'});return;}
+  if(!target){setStatus({key:'vizNeedSurface'});return;}
   if(mode==='picture'&&!h.plane()){setStatus({key:'vizNeedCorners'});return;}
   const m=material();if(!m){setStatus({key:mode==='pattern'?'vizNeedPattern':'vizNeedPicture'});return;}
   render.current?.abort();const controller=new AbortController();render.current=controller;setBusy(true);setStatus({key:'vizRendering'});
@@ -339,7 +359,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  const addAnother=()=>{
   if(!result||!resultLayers||!photo)return;
   if(resultLayers.length>=MAX_LAYERS){setLayerNote('full');return;}
-  setBase(result);setLayers(resultLayers);
+  setBase(result);setLayers(resultLayers);setTarget(null);
   history.current=new MaskHistory(photo.width,photo.height);overlayStale.current=true;setCorners([]);setCornerNote(null);setMaskVersion(v=>v+1);
   setLayerNote('on-top');goStep('area');
  };
@@ -530,7 +550,12 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
      <details className="viz-tips"><summary>{t('vizTips')}</summary><p>{t('vizZoomHelp')}</p></details>
     </section>}
     {photo&&step==='material'&&<section className="viz-section" aria-label={t('vizStepMaterial')}>
-     <label className="viz-target">{t('roomAiSurface')}<select value={target} aria-label={t('roomAiSurface')} onChange={event=>setTarget(event.target.value as Target)}>{TARGETS.map(id=><option key={id} value={id}>{t(`roomAiSurface_${id}`)}</option>)}</select></label>
+     <p className="viz-subhead" id="viz-surface-ask">{t('vizSurfaceAsk')}</p>
+     <div className="viz-surfaces" role="group" aria-labelledby="viz-surface-ask" data-testid="viz-surfaces">
+      {TARGETS.map(id=><button key={id} type="button" aria-pressed={target===id} onClick={()=>pickSurface(id)}>{t(`vizSurf_${id}`)}</button>)}
+     </div>
+     {!target&&<p className="structure-note" role="status" data-testid="viz-surface-first">{t('vizSurfaceFirst')}</p>}
+     {target&&<>
      <div className="viz-tools viz-kinds" role="group" aria-label={t('vizMaterialKind')}>
       {(['paint','pattern','picture'] as const).map(id=><button key={id} aria-pressed={mode===id} onClick={()=>{setMode(id);setStatus(null);}}>{t(id==='paint'?'vizModePaint':id==='pattern'?'vizModePattern':'vizModePicture')}</button>)}
      </div>
@@ -545,7 +570,8 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
       {patternNote&&patternNote!=='loading'&&<p role="alert">{t('vizMaterialFailed')} {t(`vizPhoto_${patternNote}`)}</p>}
       {pattern&&!patternNote&&<div className="viz-material-chosen"><span className="viz-material-thumb"><PixelCanvas pixels={pattern.pixels} label={t('vizPatternChosen',{name:pattern.name})} testId="viz-pattern-thumb"/></span><p role="status">{t('vizPatternChosen',{name:pattern.name})}</p></div>}
       <p className="viz-subhead">{t('vizPatternFinishes')}</p>
-      <div className="viz-finishes">{FINISHES.map(f=>{const entry=[...surfaceLibrary,...surfaceTextureLibrary].find(e=>e.material.id===f.id)!,name=surfaceMaterialName(entry.material,locale);return <button key={f.id} aria-pressed={pattern?.name===name} onClick={()=>{void loadPattern(name,surfaceMaterialName(entry.material,'en'),f.id,finishBlob(f.file));}}><span className="viz-chip" style={{backgroundColor:entry.material.baseColor}} aria-hidden="true"/>{name}</button>;})}</div>
+      <div className="viz-finishes" data-testid="viz-finishes">{finishesFor(target,true).map(finishButton)}</div>
+      {finishesFor(target,false).length>0&&<details className="viz-more"><summary>{t('vizMoreFinishes')}</summary><div className="viz-finishes">{finishesFor(target,false).map(finishButton)}</div></details>}
       <label>{t('vizPatternSize')}<input type="range" min={24} max={480} step={8} value={patternSize} aria-label={t('vizPatternSize')} onChange={event=>setPatternSize(Number(event.target.value))}/></label>
       <details className="viz-more"><summary>{t('vizMoreOptions')}</summary>
        <label className="ai-check"><input type="checkbox" checked={turn} onChange={event=>setTurn(event.target.checked)}/>{t('vizPatternTurn')}</label>
@@ -584,6 +610,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
        {aiNote&&<p role={aiNote.kind==='problem'?'alert':'status'} data-testid="ai-note">{aiNote.kind==='phase'?t(`roomAiPhase_${aiNote.phase}`):aiNote.kind==='done'?t(aiNote.kept?'roomAiDone':'roomAiDoneNotKept'):aiNote.kind==='resuming'?t('roomAiResuming'):aiNote.kind==='other-photo'?t('roomAiPendingOther'):t(`roomAiProblem_${aiNote.code}`)}</p>}
       </>}
      </div>}
+     </>}
     </section>}
     {photo&&step==='result'&&<section className="viz-section" aria-label={t('vizStepResult')}>
      {status&&<p role={status.key==='vizRenderFailed'||status.key==='vizKeepFull'||status.key.startsWith('vizNeed')?'alert':'status'}>{status.key==='vizRendered'?t('vizRendered',{ms:status.ms}):t(status.key)}</p>}

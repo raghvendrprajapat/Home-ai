@@ -349,3 +349,27 @@ phone runs failed; after it 32 of 32 passed.
 `room-photo-ai-test-off`, `room-material`, AI test mode) now walk the steps and check the current step.
 
 **Not covered:** real phones (Low / Mid) not tested; whether customers find it easier is a judgement, not measured.
+
+## D110: surface before material (owner, 2026-12-15; Claude Code builder)
+
+**Owner request:** "Material choose karne se pahle floor, wall, celling etc choose karne ka option do."
+
+**What changed:** the Material step starts with "What are you changing?" and eight large buttons (Wall, Floor,
+Ceiling, Wardrobe, Kitchen cabinets, Door, Furniture, Something else), two per row on a phone. They replace the
+small "This area is" list that sat beside the materials (it defaulted to Wall). The material type, finishes, Show
+result and the AI preview appear only after a surface is picked; before that a short line says to pick one first.
+
+- **Usual material type per surface:** wall, ceiling and something else start on paint; floor, wardrobe, kitchen
+  cabinets, door and furniture start on tiles / sunmica. The person can still switch type. The type is set only when
+  the surface changes, so tapping the same surface again keeps their choice.
+- **Finishes follow the surface:** suited app finishes come first (floor: tiles, wood, marble; ceiling: wood and
+  wallpaper; woodwork: wood laminates…); the others stay under "More finishes", so nothing is taken away.
+- **The choice is kept** for "Try another material" and asked again after "Add another change on top" (a new
+  change is usually a different surface). A reopened session asks again.
+- The chosen surface is the same `target` that the change records (D109) and the AI request already use.
+
+**Tests:** the unit UI tests and browser tests now pick the surface first; a new phone-width browser test checks the
+order (no materials before a surface), the 2-per-row layout at 360 px, the default type per surface, the finishes
+per surface, that the choice is kept for "Try another material", and that it resets for "Add another change on top".
+
+**Not covered:** real phones (Low / Mid).

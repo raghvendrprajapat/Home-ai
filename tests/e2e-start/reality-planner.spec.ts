@@ -53,13 +53,13 @@ async function twoChanges(page: Page) {
   // Two Visualizer changes: paint on a wall, then a tile on the floor.
   await band(page, view, 0.25);
   await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
-  await view.getByLabel('This area is', { exact: true }).selectOption('wall');
+  await view.getByRole('button',{name:'Wall',exact:true}).click();
   await view.getByLabel('Custom colour', { exact: true }).fill('#ff0000');
   await view.getByRole('button', { name: 'Show result', exact: true }).click();
   await view.getByRole('button', { name: 'Add another change on top', exact: true }).click();
   await band(page, view, 0.8);
   await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
-  await view.getByLabel('This area is', { exact: true }).selectOption('floor');
+  await view.getByRole('button',{name:'Floor',exact:true}).click();
   await view.getByRole('button', { name: 'Tiles / sunmica', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
   await view.getByRole('button', { name: 'Upload a tile, laminate or wallpaper photo', exact: true }).click();

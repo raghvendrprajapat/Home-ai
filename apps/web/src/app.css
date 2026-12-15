@@ -945,6 +945,11 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 @media (max-width:760px) { .viz-steps { top:-8px; margin-top:-8px; } }
 /* D109 layers and the area type for every change */
 .viz-target { margin-bottom:8px; font-weight:600; }
+/* D110: what the area is comes first, as big buttons (2 per row on a phone, 4 when there is room). */
+.viz-surfaces { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:6px 0 10px; }
+@media (min-width:520px) { .viz-surfaces { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+.viz-surfaces button { justify-content:center; min-height:48px; padding:4px 6px; font-size:15px; text-align:center; white-space:normal; }
+.viz-surfaces button[aria-pressed=true] { background:#34563f; color:#fff; border-color:#34563f; }
 .viz-target select { width:100%; min-height:44px; }
 .viz-layers { margin:10px 0; padding:10px 12px; border-radius:10px; background:#f3f7f1; border:1px solid #dbe5d8; }
 .viz-layers p { margin:0 0 6px; font-size:13px; }

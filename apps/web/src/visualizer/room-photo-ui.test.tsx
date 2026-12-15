@@ -49,6 +49,19 @@ it('a chosen photo opens the full-screen view; its keys never reach the editor a
   // The material step can still be opened from its tab; Show result there asks for the area, with a way back.
   fireEvent.click(screen.getByRole('button',{name:'Material'}));
   expect(screen.queryByRole('button',{name:'Undo area change'})).toBeNull();
+  // D110: what the area is comes first; the materials (and Show result) appear only after that choice.
+  expect(screen.getByRole('group',{name:'What are you changing?'})).toBeTruthy();
+  expect(screen.getByTestId('viz-surface-first').textContent).toBe('Choose one first. The materials that suit it show next.');
+  expect(screen.queryByRole('button',{name:'Paint colour'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Show result'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Wall'}));
+  expect(screen.getByRole('button',{name:'Wall'}).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.queryByTestId('viz-surface-first')).toBeNull();
+  // A wall starts on paint; the floor starts on tiles / sunmica.
+  expect(screen.getByRole('button',{name:'Paint colour'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:'Floor'}));
+  expect(screen.getByRole('button',{name:'Tiles / sunmica'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:'Wall'}));
   fireEvent.click(screen.getByRole('button',{name:'Show result'}));
   expect(screen.getByRole('alert').textContent).toBe('Choose an area on the photo first.');
   fireEvent.click(screen.getByRole('button',{name:'Choose the area'}));
