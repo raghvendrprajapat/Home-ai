@@ -48,3 +48,12 @@ The owner then answered four questions:
 - **EXIF:** drawing through a canvas drops it. As a second guard, the prepared bytes are scanned for an APP1 "Exif" segment and a photo that has one is refused. The browser test builds a JPEG with an EXIF/GPS segment, checks that the fixture really has it, and checks that the prepared photo has none (independent scanner in the test, not the app's function).
 - The duplicate hint is computed when drawing the list (equal SHA-256 of the original bytes), so it disappears when one of the two photos is removed.
 - Hindi texts are first drafts (owner check O-R8).
+
+### D101-7 (owner, 2026-12-15): HR03 and HR05 are not built for now
+- **Decision:** the owner said "HR03 and 5 nahi banayenge" and that authentication, database, storage and verification come later.
+- **HR05 (masking):** finished and tested, but the PR (#166) was closed without merge. The code stays in commit 6c62d77 for later.
+- **HR03 (safety engine):** not started.
+- **What this blocks:** HR04 (needs HR03), HR06 (needs HR04 and HR05), HR08 (needs HR05), and through HR06 everything from HR09 to HR19. Only HR01, HR02 and HR07 are merged.
+- **Builder rule:** no card behind a deferred card is started, and no card is rewritten to skip a deferred one, until the owner changes this record. The plan's safety and privacy rules (R5 masking, R8 safety) are not dropped: they simply have no card building them now.
+- **Standing:** accounts, database, storage and verification stay out of the Home repair check (consistent with D36 and D63 gates). The section keeps working only on the device.
+- **Risk to remember:** an AI check that sends free text without masking (HR05) or without the safety rules (HR03) would break D101 rules S01–S10 and R5. It must not be built that way without a new owner decision.
