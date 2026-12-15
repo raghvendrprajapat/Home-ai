@@ -41,9 +41,12 @@ it('a chosen photo opens the full-screen view; its keys never reach the editor a
   fireEvent.keyDown(view,{key:'Escape'});
   expect(editorKeys).not.toHaveBeenCalled();
   expect(screen.getByRole('button',{name:'Undo area change'}).hasAttribute('disabled')).toBe(true);
-  // A picture needs the four corners first.
-  fireEvent.click(screen.getByRole('button',{name:'Picture'}));
-  expect(screen.getByText('A picture needs the 4 corners. Choose "4 corners" in step 1 and tap them first.')).toBeTruthy();
+  // A painting needs the four corners first; D106: a button goes straight to the corner tool.
+  fireEvent.click(screen.getByRole('button',{name:'Painting / frame'}));
+  expect(screen.getByText('A painting or frame needs its 4 corners on the photo first.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Tap the 4 corners now'}));
+  expect(screen.getByRole('button',{name:'4 corners'}).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('Tap corner 1 of 4.')).toBeTruthy();
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Close room photo'}));await Promise.resolve();});
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByRole('button',{name:'Choose room photo'})).toBeTruthy();

@@ -160,6 +160,7 @@ This file carries **every decision made so far**, including decisions made in ch
 | D103 | **AI Redesign first-run intro cards (Batch 4, 2026-12-15; Claude Code builder):** three skippable cards above step 1 on the first new design; the last opens the photo picker. Remembered on the device (`gharplan.redesign.introSeen.v1`). No sample photo yet (needs the owner's photos). See `docs/decisions/ai-redesign.md` D103. |
 | D104 | **AI Redesign questions and answers (Batch 4, 2026-12-15; Claude Code builder):** eight FAQ items at the end of the AI Redesign page, answers limited to what the app does today; a test ties the numbers and button names in the answers to the real constants. No contact form (needs a server). See `docs/decisions/ai-redesign.md` D104. |
 | D105 | **Photo tool load can be recovered (2026-12-15; Claude Code builder):** a failed download of the Room Visualizer photo tool now offers Try again (downloads again) or, when the site was updated after the page opened, Reload page. See `docs/decisions/room-photo-visualizer.md`. |
+| D106 | **Tile / sunmica photos taken reliably (2026-12-15; Claude Code builder):** photos without a file type are decoded instead of refused, HEIC gets its own advice, the chosen material photo is shown, kinds renamed "Tiles / sunmica" and "Painting / frame", stale messages cleared. See `docs/decisions/room-photo-visualizer.md`. |
 
 
 ## 3. Which model for which job (benchmark-based, 2026-10-11)

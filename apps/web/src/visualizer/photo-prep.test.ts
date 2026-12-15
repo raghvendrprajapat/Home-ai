@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import fc from 'fast-check';
-import {checkPhotoFile,fitSize,MAX_PHOTO_BYTES,toPixel,workingSize} from './photo-prep';
+import {checkPhotoFile,fitSize,isHeic,MAX_PHOTO_BYTES,toPixel,workingSize} from './photo-prep';
 
 // D85 Claude-authored builder tests; sizes are worked out by hand.
 describe('D85 photo preparation maths',()=>{
@@ -49,6 +49,20 @@ describe('D85 photo preparation maths',()=>{
   expect(checkPhotoFile({type:'image/png',size:MAX_PHOTO_BYTES+1})).toBe('size');
   expect(checkPhotoFile({type:'image/png',size:0})).toBe('size');
   expect(checkPhotoFile({type:'application/pdf',size:1000})).toBe('type');
-  expect(checkPhotoFile({type:'',size:1000})).toBe('type');
+  // D106: some Android galleries, file managers and chat apps send a photo without a type; the decoder decides.
+  expect(checkPhotoFile({type:'',size:1000})).toBeNull();
+  expect(checkPhotoFile({type:'application/octet-stream',size:1000})).toBeNull();
+  expect(checkPhotoFile({type:'',size:0})).toBe('size');
+  expect(checkPhotoFile({type:'video/mp4',size:1000})).toBe('type');
+  expect(checkPhotoFile({type:'text/plain',size:1000})).toBe('type');
  });
+});
+
+it('D106: a HEIC photo is known by its type or its file name, in any letter case',()=>{
+ expect(isHeic({type:'image/heic'})).toBe(true);
+ expect(isHeic({type:'image/HEIF'})).toBe(true);
+ expect(isHeic({type:'',name:'IMG_2041.HEIC'})).toBe(true);
+ expect(isHeic({type:'',name:'photo.heif'})).toBe(true);
+ expect(isHeic({type:'image/jpeg',name:'tile.jpg'})).toBe(false);
+ expect(isHeic({type:'',name:'heic-tile.jpg'})).toBe(false);
 });

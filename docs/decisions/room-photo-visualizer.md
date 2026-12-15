@@ -273,3 +273,29 @@ build: the code file is blocked once, then Try again opens the tool; a 404 plus 
 
 **Not covered:** other lazily loaded parts (e.g. the furnished design gallery) keep their current behaviour.
 
+## D106: tile, sunmica and painting photos are taken reliably (2026-12-15, Claude Code builder)
+
+**Problem (owner report):** the room photo opened, but tile and sunmica photos "did not upload or process".
+Reproduced on a 360 px phone view with a local build:
+- A photo handed over **without a file type** (some Android galleries, file managers, Drive and chat-app downloads)
+  was refused as "could not be opened", although it was a normal JPEG. This is a confirmed cause; whether it was the
+  owner's exact case is not known.
+- "Picture" (needs 4 corners) was easy to pick for sunmica; "Show result" then only said corners were needed.
+- Old messages stayed on screen (a failure next to "Pattern: your photo"), and nothing showed the chosen photo.
+
+**Decision:**
+- `looksLikeImage`: an image type, no type, or `application/octet-stream` goes to the decoder, which decides (room
+  photo and material photos alike). Other types (PDF, video, text) are still refused before decoding.
+- `isHeic` + problem `heic`: a HEIC photo the browser cannot decode gets its own advice (screenshot or share as JPG).
+- Material refusals say why ("This photo was not used." + the photo reason); a small preview of the chosen tile,
+  sunmica or painting photo is shown; messages are cleared when the material or kind changes.
+- Kinds renamed for what people bring: "Tiles / sunmica" (was Pattern) and "Painting / frame" (was Picture); a
+  painting without corners offers **Tap the 4 corners now**, which opens the corner tool.
+- AI Redesign also shows its HEIC message for a HEIC decode failure.
+
+**Tests:** `photo-prep.test.ts` (untyped files accepted, HEIC by type or name), `room-photo-ui.test.tsx`, and
+`tests/e2e-start/room-material.spec.ts` on a real build: a typed and an untyped tile JPEG each change only the brushed
+area to the tile colour (corner pixel stays grey 128), PDF and broken files are refused with reasons, painting flow.
+
+**Not covered:** very large camera photos are still decoded at full size first (memory on 2 GB phones); not measured.
+
