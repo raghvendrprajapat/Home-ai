@@ -949,6 +949,62 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .viz-layers { margin:10px 0; padding:10px 12px; border-radius:10px; background:#f3f7f1; border:1px solid #dbe5d8; }
 .viz-layers p { margin:0 0 6px; font-size:13px; }
 .viz-layers button { min-height:44px; }
+/* D109 Make this design a reality: a full panel over the visualizer, one short section at a time. */
+.dr-open { margin:10px 0; padding:10px 12px; border-radius:10px; background:#e8f1e6; border:1px solid #c8dbc4; }
+.dr-open .primary-button { width:100%; min-height:52px; margin-top:0; justify-content:center; font-size:16px; }
+.dr-open p { margin:6px 0 0; font-size:13px; }
+.dr-panel { position:absolute; inset:0; z-index:4; overflow-y:auto; overflow-x:hidden; padding:12px 16px 24px; background:#f4f5ef; color:#283e34; }
+.dr-panel > * { max-width:760px; margin-left:auto; margin-right:auto; }
+.dr-panel h3 { margin:8px auto; font-size:20px; }
+.dr-panel button, .dr-panel select, .dr-panel input[type=text], .dr-panel input[type=number] { min-height:44px; font:inherit; }
+.dr-panel label { display:flex; flex-direction:column; gap:4px; margin:6px 0; font-weight:600; font-size:14px; }
+.dr-panel input[type=text], .dr-panel select { width:100%; padding:6px 10px; border:1px solid #d5ddd6; border-radius:8px; background:#fff; }
+.dr-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.dr-stepof { margin:0; font-size:13px; color:#55695e; }
+.dr-steps { display:flex; gap:6px; overflow-x:auto; padding:8px 0; scrollbar-width:thin; }
+.dr-steps button { flex:none; display:flex; align-items:center; gap:6px; font-size:13px; padding:6px 10px; border-radius:20px; white-space:nowrap; }
+.dr-steps button span { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:#dbe5d8; font-weight:700; }
+.dr-steps button[aria-current=step] { background:#315b40; color:#fff; }
+.dr-steps button[aria-current=step] span { background:#fff; color:#315b40; }
+.dr-body { display:flex; flex-direction:column; gap:10px; }
+.dr-card { margin:0; padding:10px 12px; border-radius:10px; background:#fff; border:1px solid #dbe5d8; min-width:0; }
+.dr-card legend { font-weight:700; padding:0 4px; }
+.dr-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0; }
+.dr-pair img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; background:#e5e8e1; }
+.dr-pair figcaption { font-size:13px; text-align:center; }
+.dr-inspiration { display:block; max-width:100%; max-height:220px; border-radius:8px; margin:6px 0; }
+.dr-file input { font-weight:400; }
+.dr-swatch { display:inline-block; width:22px; height:22px; margin:0 3px; vertical-align:middle; border-radius:50%; border:1px solid #0003; }
+.dr-ai-missing { margin:0; padding:8px 10px; border-radius:8px; background:#fff4d8; border:1px solid #ecd9a0; }
+.dr-changes { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.dr-change { padding:10px 12px; border-radius:10px; background:#fff; border:1px solid #dbe5d8; }
+.dr-change.dr-proposed { border-color:#e2b84d; background:#fffaf0; }
+.dr-change.dr-removed, .dr-change.dr-retained { opacity:.75; }
+.dr-badges { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:4px; }
+.dr-badge { display:inline-block; padding:2px 8px; border-radius:12px; background:#eef2ec; font-size:12px; font-weight:600; }
+.dr-state { background:#315b40; color:#fff; }
+.dr-length { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:6px 0; }
+.dr-length > span:first-child { flex:1 0 100%; font-weight:600; font-size:14px; }
+.dr-length label { flex-direction:row; align-items:center; margin:0; font-weight:400; }
+.dr-length input { width:88px; padding:6px 8px; border:1px solid #d5ddd6; border-radius:8px; }
+.dr-bad { flex:1 0 100%; color:#9b2c1f; font-size:13px; }
+.dr-warn { margin:4px 0; }
+.dr-warn-conflict .dr-badge { background:#f6d5cf; }
+.dr-warn-pro .dr-badge { background:#fde7b5; }
+.dr-tiers { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px; }
+.dr-tier { padding:10px 12px; border-radius:10px; background:#fff; border:1px solid #dbe5d8; }
+.dr-tier:has(input:checked) { border-color:#315b40; box-shadow:0 0 0 2px #315b4033; }
+.dr-disclaimer { margin:0; padding:8px 10px; border-radius:8px; background:#eef2ec; font-size:13px; }
+.dr-phase h4 { margin:12px 0 6px; }
+.dr-task { margin:6px 0; padding:8px 12px; border-radius:10px; background:#fff; border:1px solid #dbe5d8; }
+.dr-task summary { cursor:pointer; min-height:36px; }
+.dr-electrician { border-color:#e2b84d; background:#fffaf0; }
+.dr-checklist { list-style:none; margin:0; padding:0; }
+.dr-checklist label { flex-direction:row; align-items:center; gap:10px; min-height:44px; font-weight:400; }
+.dr-checklist input { width:22px; height:22px; }
+.dr-panel progress { width:100%; height:14px; }
+.dr-nav { position:sticky; bottom:-24px; padding:10px 0; background:#f4f5ef; justify-content:space-between; }
+.dr-nav button { flex:1; min-height:48px; }
 /* D107: the details box for the AI preview and its quick-detail buttons. */
 .viz-details textarea { display:block; width:100%; min-height:72px; margin-top:4px; padding:8px 10px; border:1px solid #d5ddd6; border-radius:8px; background:#fbfcf9; font:inherit; font-size:14px; resize:vertical; }
 .viz-detail-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }

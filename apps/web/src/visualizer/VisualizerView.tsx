@@ -37,6 +37,11 @@ import {SessionError} from './room-sessions';
 import type {RoomSession,RoomSessions} from './room-sessions';
 import {brushRadius,FIT_VIEW,isZoomed,MAX_ZOOM,pixelToScreen,screenToPixel,TAP_SLOP,viewTransform,wheelFactor,ZOOM_STEP,ZoomGestures,zoomAt} from './view-zoom';
 import type {ZoomView} from './view-zoom';
+import {RealityPlanner} from './reality/RealityPlanner';
+import type {DesignChoice} from './reality/RealityPlanner';
+import {createPlanAi} from './reality/reality-client';
+import type {PlanAi} from './reality/reality-client';
+import type {PlanRecord} from './reality/plan-record';
 
 type AreaTool='brush'|'erase'|'corners'|'ai-tap';
 type Mode='paint'|'pattern'|'picture';
@@ -51,6 +56,11 @@ type AiNote=Readonly<{kind:'phase';phase:AiPhase}|{kind:'done';kept:boolean}|{ki
 type TapNote='busy'|'added'|'nothing'|AiProblem|`test:${TestAiProblem}`|null;
 type TestNote=Readonly<{kind:'phase';phase:TestPhase;percent?:number}|{kind:'done';kept:boolean}|{kind:'problem';code:TestAiProblem}|{kind:'cancelled'}|{kind:'forgotten'}>;
 /** D92 AI test mode from the public build flags (null when off): same-origin /api on the web, VITE_API_BASE_URL on Android. */
+/** D109: the planner's AI uses the same test-mode address, transport and access code as the other AI tools. */
+function defaultPlanAi():PlanAi|null{
+ const config=testModeConfig(import.meta.env,Capacitor.isNativePlatform(),location.origin);
+ return config?createPlanAi({base:config.base,transport:xhrTransport,code:loadCode}):null;
+}
 function defaultTestAi():TestAi|null{
  const config=testModeConfig(import.meta.env,Capacitor.isNativePlatform(),location.origin);
  return config?createTestAi({base:config.base,codec:browserTestCodec,transport:xhrTransport,code:loadCode}):null;
@@ -106,7 +116,7 @@ function PixelCanvas({pixels,label,testId}:{pixels:Pixels;label:string;testId?:s
  * D92: with the public flag VITE_ROOM_AI_TEST_MODE=1 the AI section is "AI test mode" (`testAi`): the access code,
  * then consent, then one call to the app's own /api function; the D86 account AI is not used in such a build.
  */
-export default function VisualizerView({file,locale,onClose,provider=standInSurface,cloud=null,session=null,sessions=null,onSessionSaved,testAi:testAiProp}:{file:File;locale:Locale;onClose(problem?:PhotoProblem):void;provider?:SurfaceEditProvider;cloud?:CloudSession|null;session?:RoomSession|null;sessions?:RoomSessions|null;onSessionSaved?():void;testAi?:TestAi|null}):ReactNode{
+export default function VisualizerView({file,locale,onClose,provider=standInSurface,cloud=null,session=null,sessions=null,onSessionSaved,testAi:testAiProp,planAi:planAiProp}:{file:File;locale:Locale;onClose(problem?:PhotoProblem):void;provider?:SurfaceEditProvider;cloud?:CloudSession|null;session?:RoomSession|null;sessions?:RoomSessions|null;onSessionSaved?():void;testAi?:TestAi|null;planAi?:PlanAi|null}):ReactNode{
  const t=<K extends MessageKey>(key:K,...args:MessageArgs<K>)=>message(locale,key,...args);
  const dialog=useRef<HTMLDialogElement>(null),stageRef=useRef<HTMLDivElement>(null),overlay=useRef<HTMLCanvasElement>(null),patternInput=useRef<HTMLInputElement>(null),pictureInput=useRef<HTMLInputElement>(null);
  const [photo,setPhoto]=useState<Pixels|null>(null),history=useRef<MaskHistory|null>(null),[maskVersion,setMaskVersion]=useState(0);
@@ -133,6 +143,10 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  // D92 AI test mode state: the device's access code, the code prompt, the running preview (one at a time).
  const [testAi]=useState(()=>testAiProp===undefined?defaultTestAi():testAiProp),[testCode,setTestCode]=useState<string|null>(()=>testAi?loadCode():null);
  const [note,setNote]=useState('');
+ // D109 "Make this design a reality": the planner, its AI (test mode only) and the plan saved with the session.
+ const [planAi]=useState(()=>planAiProp!==undefined?planAiProp:testAi?defaultPlanAi():null);
+ const [planOpen,setPlanOpen]=useState<{beforeUrl:string;current:{url:string;blob:Blob}|null}|null>(null),planRef=useRef<PlanRecord|null>(session?.plan??null),planTimer=useRef(0);
+ const [planNote,setPlanNote]=useState<'saved'|'failed'|null>(null),keptResult=useRef<SurfaceEditResult|null>(null);
  const [codeAsk,setCodeAsk]=useState<{run:()=>void;wrong:boolean}|null>(null),[testNote,setTestNote]=useState<TestNote|null>(null),[testBusy,setTestBusy]=useState(false),testRun=useRef<AbortController|null>(null);
 
  // Open as a modal over the editor; Escape (the dialog's cancel) closes it.
@@ -149,7 +163,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
    const newest=saved.options.at(-1),shownResult=newest?await preparePhoto(new File([jpegBlob(newest.jpeg)],'option.jpg',{type:'image/jpeg'})):null;if(!live)return;
    const kept=saved.options.map(o=>{const blob=jpegBlob(o.jpeg);return {id:o.id,label:o.label,blob,url:URL.createObjectURL(blob),...(o.changes?{changes:o.changes}:{})};});
    variantsRef.current=kept;setVariants(kept);if(kept.length>=2){setPairA(kept[0]!.id);setPairB(kept[1]!.id);}
-   if(shownResult){setResult({...shownResult,changed:0,ms:0});setResultLayers(newest?.changes??null);setStage('result');}
+   if(shownResult){const shown={...shownResult,changed:0,ms:0};keptResult.current=shown;setResult(shown);setResultLayers(newest?.changes??null);setStage('result');}
   }
   history.current=h;setPhoto(p);
  }).catch(e=>{if(live)closeRef.current(problemOf(e));});return()=>{live=false;};},[file]);
@@ -297,9 +311,10 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
     const photoBytes=photoJpeg.current??=await bytesOf(await encodeResult(photo,'image/jpeg'));
     const options=await Promise.all(kept.map(async v=>({id:v.id,label:v.label,jpeg:await bytesOf(v.blob),...(v.changes?{changes:v.changes}:{})})));
     const thumb=await bytesOf(await thumbnailJpeg(kept.at(-1)?.blob??jpegBlob(photoBytes)));
-    await sessions.save({id:sessionId.current,savedAt,width:photo.width,height:photo.height,photo:photoBytes,mask,plane,options},thumb);
-    setSessionNote('saved');onSessionSaved?.();
-   }catch(error){setSessionNote(error instanceof SessionError&&error.code==='quota'?'quota':'failed');}
+    const plan=planRef.current;
+    await sessions.save({id:sessionId.current,savedAt,width:photo.width,height:photo.height,photo:photoBytes,mask,plane,options,...(plan?{plan}:{})},thumb);
+    setSessionNote('saved');setPlanNote(plan?'saved':null);onSessionSaved?.();
+   }catch(error){setSessionNote(error instanceof SessionError&&error.code==='quota'?'quota':'failed');if(planRef.current)setPlanNote('failed');}
   });
  };
  /** Keeps pixels as a compressed option; false when four are already kept. */
@@ -314,7 +329,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  };
  const keep=async()=>{
   if(!result)return;if(variants.length>=MAX_VARIANTS){setStatus({key:'vizKeepFull'});return;}
-  if(await keepPixels(result,variantLabel(optionName,nextLetter(variantsRef.current,t('vizOption'))),resultLayers))setOptionName('');else setStatus({key:'vizKeepFull'});
+  if(await keepPixels(result,variantLabel(optionName,nextLetter(variantsRef.current,t('vizOption'))),resultLayers)){keptResult.current=result;setOptionName('');}else setStatus({key:'vizKeepFull'});
  };
  /**
   * D109 "Add another change on top": the current result becomes the image the next change is made on, its change is
@@ -328,6 +343,24 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
   history.current=new MaskHistory(photo.width,photo.height);overlayStale.current=true;setCorners([]);setCornerNote(null);setMaskVersion(v=>v+1);
   setLayerNote('on-top');goStep('area');
  };
+ /** D109: opens the planner with JPEG copies of the photo and of the design on screen (object URLs, freed on close). */
+ const openPlan=async()=>{
+  if(!photo||planOpen)return;
+  // A plan needs a design to come back to: the design on screen is kept as an option first when nothing is kept yet.
+  if(result&&variantsRef.current.length===0&&await keepPixels(result,variantLabel('',nextLetter(variantsRef.current,t('vizOption'))),resultLayers))keptResult.current=result;
+  const before=photoJpeg.current?jpegBlob(photoJpeg.current):await encodeResult(photo,'image/jpeg');
+  const current=result&&result!==keptResult.current?await encodeResult(result,'image/jpeg'):null;
+  setPlanOpen({beforeUrl:URL.createObjectURL(before),current:current?{url:URL.createObjectURL(current),blob:current}:null});
+ };
+ const closePlan=()=>{if(planOpen){URL.revokeObjectURL(planOpen.beforeUrl);if(planOpen.current)URL.revokeObjectURL(planOpen.current.url);}setPlanOpen(null);};
+ /** The plan is saved with the room session a moment after the last change (not on every key press). */
+ const savePlan=(plan:PlanRecord)=>{
+  planRef.current=plan;clearTimeout(planTimer.current);
+  if(!sessions){setPlanNote('failed');return;}
+  planTimer.current=window.setTimeout(persist,600);
+ };
+ useEffect(()=>()=>clearTimeout(planTimer.current),[]);
+ const planDesigns:DesignChoice[]=[...variants.map(v=>({id:v.id,label:v.label,url:v.url,changes:v.changes??null})),...(planOpen?.current?[{id:null,label:t('dr_designCurrent'),url:planOpen.current.url,changes:resultLayers}]:[])];
  const startOver=()=>{if(!photo)return;setBase(null);setLayers([]);setLayerNote(null);};
  // D86 AI preview. A first tap makes a new clientJobId; "Try again" and "Keep waiting" reuse the same request, so the
  // server answers the same job and never takes a second preview.
@@ -449,7 +482,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  };
  const h=history.current,a=variants.find(v=>v.id===pairA),b=variants.find(v=>v.id===pairB&&v.id!==pairA);
  const frame={width:shown?.width??0,height:shown?.height??0};
- return createPortal(<dialog ref={dialog} className="viz-dialog" aria-label={t('toolPhoto')} onKeyDown={key} onCancel={event=>{event.preventDefault();if(codeAsk)setCodeAsk(null);else if(consent)setConsent(null);else onClose();}}>
+ return createPortal(<dialog ref={dialog} className="viz-dialog" aria-label={t('toolPhoto')} onKeyDown={key} onCancel={event=>{event.preventDefault();if(codeAsk)setCodeAsk(null);else if(consent)setConsent(null);else if(planOpen)closePlan();else onClose();}}>
   <header className="viz-head"><h2>{t('toolPhoto')}</h2><button className="icon-button" aria-label={t('vizClose')} onClick={()=>onClose()}><Icon name="close"/></button></header>
   <div className="viz-body">
    <div ref={stageRef} className="viz-stage" data-stage={stage} style={photo?{['--viz-aspect' as string]:`${photo.width} / ${photo.height}`} as CSSProperties:undefined}>
@@ -578,6 +611,10 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
       <label>{t('vizCompareFirst')}<select value={pairA} aria-label={t('vizCompareFirst')} onChange={event=>{setPairA(event.target.value);setStage('compare');}}>{variants.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
       <label>{t('vizCompareSecond')}<select value={pairB} aria-label={t('vizCompareSecond')} onChange={event=>{setPairB(event.target.value);setStage('compare');}}>{variants.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
      </div>:<p className="structure-note">{t('vizCompareNeedTwo')}</p>}
+     {(result||variants.length>0)&&<div className="dr-open">
+      <button className="primary-button" data-testid="dr-open" onClick={()=>{void openPlan();}}>{t('dr_open')}</button>
+      <p className="structure-note">{t('dr_openHelp')}</p>
+     </div>}
      {result&&resultLayers&&<div className="viz-layers">
       <button onClick={addAnother}>{t('vizAddAnother')}</button>
       <p className="structure-note">{t('vizAddAnotherHelp',{count:resultLayers.length,max:MAX_LAYERS})}</p>
@@ -592,7 +629,12 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
     <p className="viz-note">{t('vizPreviewNote')}</p>
    </div>
   </div>
-  {consent&&testAi&&<AiConsent locale={locale} mode="test" onAgree={()=>{giveTestConsent();const run=consent;setConsent(null);run();}} onCancel={()=>setConsent(null)}/>}
+  {planOpen&&photo&&<RealityPlanner locale={locale} beforeUrl={planOpen.beforeUrl} designs={planDesigns} initial={planRef.current} ai={planAi}
+   withAccess={withTestAccess} saveNote={planNote} onSave={savePlan} onClose={closePlan}
+   beforeJpeg={async()=>photoJpeg.current?jpegBlob(photoJpeg.current):encodeResult(photo,'image/jpeg')}
+   designJpeg={async id=>id===null&&planOpen.current?planOpen.current.blob:variantsRef.current.find(v=>v.id===id)?.blob??planOpen.current?.blob??variantsRef.current.at(-1)!.blob}
+   inspirationJpeg={async f=>bytesOf(await encodeResult(await prepareReference(f,1024),'image/jpeg'))}/>}
+  {consent&&testAi&&<AiConsent locale={locale} mode={planOpen?'plan':'test'} onAgree={()=>{giveTestConsent();const run=consent;setConsent(null);run();}} onCancel={()=>setConsent(null)}/>}
   {consent&&!testAi&&userId&&<AiConsent locale={locale} previews={quota&&typeof quota==='object'?quota.previewsPerMonth:3} onAgree={()=>{giveConsent(userId);const run=consent;setConsent(null);run();}} onCancel={()=>setConsent(null)}/>}
   {codeAsk&&testAi&&<AiCodePrompt locale={locale} wrong={codeAsk.wrong} onUse={acceptCode} onCancel={()=>setCodeAsk(null)}/>}
  </dialog>,document.body);
