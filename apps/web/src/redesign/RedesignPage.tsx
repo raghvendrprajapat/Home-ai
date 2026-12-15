@@ -28,6 +28,7 @@ import {createRedesignAi} from './redesign-client';
 import {DesignList} from './DesignList';
 import {cropPixels,PhotoCrop,rotatePixels} from './PhotoTools';
 import {ResultFeedback} from './ResultFeedback';
+import {RedesignFaq} from './RedesignFaq';
 import {introSeen,RedesignIntro,rememberIntro} from './RedesignIntro';
 import {coverage,draftRequest,EditOptions,MaskPainter,PaintBar,START_DRAFT,usesMask} from './EditTools';
 import type {EditDraft,PaintTool} from './EditTools';
@@ -72,6 +73,7 @@ export function RedesignPage({onHome}:{onHome():void}){
   {store&&screen&&(screen.kind==='list'
    ?<div className="section-body design-body"><DesignList locale={ui.locale} store={store} onOpen={edit} onNew={()=>edit(null)}/></div>
    :<RedesignView key={screen.n} locale={ui.locale} ai={ai} store={store} projectId={screen.id} onList={()=>setScreen({kind:'list'})} tap={tap}/>)}
+  {store&&screen&&<div className="section-body design-body"><RedesignFaq locale={ui.locale}/></div>}
  </main>;
 }
 
