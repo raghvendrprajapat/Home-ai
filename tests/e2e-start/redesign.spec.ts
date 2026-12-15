@@ -346,3 +346,34 @@ test('Batch 4 (phone 360x800): 👍/👎 on a design is kept on the device after
   expect(seen).toHaveLength(1);
   expect(requests.filter(p => p !== '/api/room-ai/status')).toEqual(['/api/room-ai/design']);
 });
+
+test('Batch 4 (phone 360x800): first-run intro: 3 skippable cards; Skip is remembered after reload; the last card opens the photo picker', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openRedesign(page);
+  const intro = page.getByTestId('design-intro');
+  await expect(intro).toBeVisible();
+  await expect(intro.getByRole('heading', { name: 'Start with one photo' })).toBeVisible();
+  for (const name of ['Next', 'Skip']) expect((await intro.getByRole('button', { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await intro.getByRole('button', { name: 'Next', exact: true }).click();
+  await intro.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(intro.getByTestId('design-intro-count')).toHaveText('3 of 3');
+  const chooser = page.waitForEvent('filechooser');
+  await intro.getByRole('button', { name: 'Choose a photo', exact: true }).click();
+  await (await chooser).setFiles({ name: 'room.png', mimeType: 'image/png', buffer: await picture(page, 'room') });
+  await expect(page.getByRole('img', { name: 'Your photo' }).first()).toBeVisible();
+  await expect(intro).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Open AI Redesign', exact: true }).click();
+  await expect(page.getByTestId('design-photo-step')).toBeVisible();
+  await expect(intro).toHaveCount(0);
+});
+
+test('Batch 4: Skip on the first intro card is remembered', async ({ page }) => {
+  await openRedesign(page);
+  await page.getByTestId('design-intro').getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(page.getByTestId('design-intro')).toHaveCount(0);
+  await page.reload(); await page.getByRole('button', { name: 'Open AI Redesign', exact: true }).click();
+  await expect(page.getByTestId('design-photo-step')).toBeVisible();
+  await expect(page.getByTestId('design-intro')).toHaveCount(0);
+});

@@ -1113,3 +1113,10 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .repair-photo-buttons{display:flex;gap:8px}
 .repair-photo-hints li{font-size:13px;color:#6b4a00;background:#fff4d6;border-radius:8px;padding:6px 8px}
 @media(min-width:720px){.repair-photo-tray{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Batch 4: AI Redesign first-run intro cards */
+.design-intro{display:grid;gap:8px;padding:16px;margin:0 0 16px;background:#fff;border:1px solid #dbe3dc;border-radius:16px}
+.design-intro h2{margin:0;font-size:18px}
+.design-intro p{margin:0}
+.design-intro-art{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#e7efe9;color:#315b40}
+.design-intro-art .icon{width:30px;height:30px}
+.design-intro .design-actions button{min-height:48px}
