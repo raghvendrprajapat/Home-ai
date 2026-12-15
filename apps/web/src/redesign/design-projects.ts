@@ -33,7 +33,21 @@ export interface DesignVersion {
  /** D98 edits only: the tool and its options, and the marked area (encodeMask runs) when the tool used one. */
  readonly edit?:EditRequest|null;readonly mask?:Uint8Array|null;
  readonly imageId:string;readonly thumbId:string;readonly createdAt:number;readonly favourite:boolean;
+ /** Batch 4: the person's 👍/👎 on this version (absent or null when not given). Never on the photo. */
+ readonly feedback?:DesignFeedback|null;
 }
+/** MASTER §3.11 result feedback: thumbs up/down, and for "down" optional reasons. Kept on the device only (D101 Batch 4). */
+export const FEEDBACK_REASONS=['layout','unrealistic','style','artifacts','other'] as const;
+export type FeedbackReason=(typeof FEEDBACK_REASONS)[number];
+export interface DesignFeedback {readonly vote:'up'|'down';readonly reasons:readonly FeedbackReason[];readonly at:number}
+/** A clean feedback record: known reasons only, each once, in the fixed order; reasons only with "down"; otherwise null. */
+export function cleanFeedback(raw:unknown):DesignFeedback|null{
+ if(!raw||typeof raw!=='object')return null;const f=raw as Record<string,unknown>;
+ if((f.vote!=='up'&&f.vote!=='down')||!isTime(f.at))return null;
+ const given=Array.isArray(f.reasons)?f.reasons:[];
+ return {vote:f.vote,reasons:f.vote==='down'?FEEDBACK_REASONS.filter(r=>given.includes(r)):[],at:f.at};
+}
+const isFeedback=(v:unknown)=>v===undefined||v===null||(()=>{const c=cleanFeedback(v);const f=v as DesignFeedback;return !!c&&Array.isArray(f.reasons)&&c.reasons.length===f.reasons.length&&c.reasons.every((r,i)=>r===f.reasons[i]);})();
 export type StoreProblem='quota'|'failed'|'damaged'|'missing'|'projects'|'versions'|'name'|'root';
 export class DesignStoreError extends Error {constructor(readonly code:StoreProblem){super(code);this.name='DesignStoreError';}}
 
@@ -67,7 +81,8 @@ export function isDesignVersion(v:unknown):v is DesignVersion{
   &&(s.action==='photo'&&s.parentId===null&&s.choice===null||s.action==='design'&&s.parentId!==null&&!!s.choice&&typeof s.choice==='object'
    ||s.action==='edit'&&s.parentId!==null&&(s.choice===null||typeof s.choice==='object')&&!!s.edit&&typeof s.edit==='object'&&typeof (s.edit as {action?:unknown}).action==='string')
   &&(s.mask===undefined||s.mask===null||s.mask instanceof Uint8Array)
-  &&typeof s.imageId==='string'&&typeof s.thumbId==='string'&&isTime(s.createdAt)&&typeof s.favourite==='boolean';
+  &&typeof s.imageId==='string'&&typeof s.thumbId==='string'&&isTime(s.createdAt)&&typeof s.favourite==='boolean'
+  &&isFeedback(s.feedback)&&!(s.action==='photo'&&s.feedback);
 }
 export function isStoredImage(v:unknown):v is StoredImage{
  if(!v||typeof v!=='object')return false;const i=v as Record<string,unknown>;
@@ -204,6 +219,14 @@ export class DesignProjects {
  async favouriteVersion(projectId:string,id:string,on:boolean):Promise<DesignVersion>{
   const {versions}=await this.project(projectId),found=versions.find(v=>v.id===id);if(!found)throw new DesignStoreError('missing');
   const next={...found,favourite:on};await this.write({versions:[next]});return next;
+ }
+ /** Batch 4: sets (or with null clears) the 👍/👎 of a design or edit version. The photo cannot be rated. */
+ async setFeedback(projectId:string,id:string,feedback:{vote:'up'|'down';reasons?:readonly FeedbackReason[]}|null):Promise<DesignVersion>{
+  const {versions}=await this.project(projectId),found=versions.find(v=>v.id===id);if(!found)throw new DesignStoreError('missing');
+  if(found.action==='photo')throw new DesignStoreError('root');
+  const clean=feedback?cleanFeedback({vote:feedback.vote,reasons:feedback.reasons??[],at:this.now()}):null;
+  if(feedback&&!clean)throw new DesignStoreError('failed');
+  const next={...found,feedback:clean};await this.write({versions:[next]});return next;
  }
  /** Deletes one version; its children move to its parent; the cover becomes the newest remaining version's thumbnail. */
  async removeVersion(projectId:string,id:string):Promise<{project:DesignProject;versions:DesignVersion[]}>{
