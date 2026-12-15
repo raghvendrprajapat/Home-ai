@@ -31,3 +31,28 @@ Fetched from the official docs on 2026-12-15:
 - https://developers.openai.com/api/docs/models: `gpt-6.2-sol` is the listed balanced model ($2 / $10 per million
   input / output tokens on that page); all latest models take text and image input.
 - Chosen model: **`gpt-6.2-sol`**, fixed on the server (like `EDIT_MODEL`), with `store:false`.
+
+## DR3 server and client decisions (2026-12-15)
+
+- **One endpoint, three steps.** `POST /api/room-ai/plan` with `step` = `analyse` | `inspiration` | `guide`
+  (the plan document named two endpoints). One file means one `vercel.json` entry, one gate and one burst window;
+  the steps share every check. Inspiration reading is its own step so the inspiration photo is sent only when the
+  customer taps "Read colours with AI".
+- **Burst window `plan`: 10 per minute per instance.** Text answers cost less than an image, so a few more than the
+  image window (6) are allowed. Like the other windows it only slows a burst; the owner's OpenAI budget is the real
+  limit (D109-10: no new limit now).
+- **Schema words kept to the basics.** The strict JSON schemas use only `type`, `properties`, `required`,
+  `additionalProperties`, `enum`, `items` and `anyOf` (for a nullable `general`). Lengths and counts are not put in the
+  schema (whether every length/count keyword is accepted in strict mode was not verified); the server cuts and drops
+  instead, and the app checks again.
+- **Wiring (D109-4).** An `electrical` change always becomes the electrician card: no AI words, materials, tools,
+  steps or checklist are kept, help = professional required. In every other task a step, tool, prep item, checklist
+  item, caution or material that mentions wiring (English and Hindi words) is removed, a title or other text field
+  that mentions it is emptied, and `wiringRemoved` makes the app show the electrician note. "Switch" and "socket"
+  alone are not treated as wiring words: "cover the switch plates with tape" is a normal painting step. A wire brush,
+  wire wool or wire mesh is a painting/plastering tool and stays.
+- **No prices, no quantities.** Money amounts (₹, Rs, INR, rupees, Hindi) are cut from all AI text; amounts with a
+  buying unit (litres, kg, bags, boxes, sq ft…, Hindi units) are cut from material names and purposes. Text is cleaned
+  before and after cutting so markup characters cannot split a price and join it again (found by the test helper).
+- **The app checks again.** `reality-client.ts` keeps only known kinds, targets, confidences and note kinds, and a guide
+  must pass `isGuide`; the screen then runs `enforce` (help floor, electrician card, only confirmed changes, order).
