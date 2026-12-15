@@ -3,6 +3,9 @@ import {IDBFactory} from 'fake-indexeddb';
 import {decodeMask,encodeMask} from './mask';
 import {isRoomSession,MAX_SESSIONS,MemorySessionPort,openRoomSessions,RoomSessions,SessionError,sessionsToEvict} from './room-sessions';
 import type {RoomSession,SessionPort} from './room-sessions';
+import type {PlanChange} from './reality/changes';
+import {emptyPlan} from './reality/plan-record';
+import type {PlanRecord} from './reality/plan-record';
 
 // D87 Claude-authored builder tests: the session store over an in-memory port and over fake-indexeddb (real
 // IndexedDB transaction rules). Bytes are made up so equality is checked byte for byte.
@@ -85,5 +88,29 @@ describe('D87 room photo sessions',()=>{
   expect(await openRoomSessions(refusing)).toBeNull();
   const failing={open:()=>{const r={} as IDBOpenDBRequest;queueMicrotask(()=>r.onerror?.(new Event('error')));return r;}} as unknown as IDBFactory;
   expect(await openRoomSessions(failing)).toBeNull();
+ });
+});
+
+// D109 Claude-authored builder tests: a session may carry the "make it real" plan; a damaged plan makes the whole record damaged.
+describe('D109 room sessions keep the plan',()=>{
+ const planChange:PlanChange={id:'c1',kind:'paint',target:'wall',existing:'',desired:'Sky blue',source:'visualizer',confidence:'certain',state:'confirmed',
+  priority:'essential',material:'m_paint_blue',colour:'#bcd7ea'};
+ const withPlan=(plan:unknown):RoomSession=>({...session('s1',1),plan:plan as PlanRecord});
+ it('accepts a session without a plan or with a valid plan',()=>{
+  expect(isRoomSession(session('s1',1))).toBe(true);
+  expect(isRoomSession(withPlan(emptyPlan('s1-o0',[planChange],2)))).toBe(true);
+  expect(isRoomSession(withPlan({...emptyPlan(null,[planChange],2),tier:'premium',ticks:{'c:c1':true}}))).toBe(true);
+ });
+ it('refuses a session whose plan is damaged',()=>{
+  const ok=emptyPlan('s1-o0',[planChange],2);
+  for(const bad of [null,'plan',{},{...ok,v:2},{...ok,changes:[{...planChange,kind:'roofing'}]},{...ok,changes:[planChange,planChange]},{...ok,ticks:{x:'yes'}},{...ok,updatedAt:Number.NaN}])
+   expect(isRoomSession(withPlan(bad)),JSON.stringify(bad)).toBe(false);
+ });
+ it('saves and reopens the plan through IndexedDB exactly, and refuses to save a damaged one',async()=>{
+  const store=(await openRoomSessions(new IDBFactory(),'plan-test'))!;
+  const plan={...emptyPlan('s1-o0',[planChange],2),unit:'m' as const,room:{length:{mm:3658,source:'customer' as const},width:null,height:null}};
+  await store.save(withPlan(plan),Uint8Array.of(1));
+  expect((await store.open('s1')).plan).toEqual(plan);
+  await expect(store.save(withPlan({...plan,v:2}),Uint8Array.of(1))).rejects.toEqual(new SessionError('damaged'));
  });
 });

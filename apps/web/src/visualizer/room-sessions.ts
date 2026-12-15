@@ -1,6 +1,8 @@
 import type {Quad} from './homography';
 import {isLayerList} from './layers';
 import type {LayerChange} from './layers';
+import {isPlanRecord} from './reality/plan-record';
+import type {PlanRecord} from './reality/plan-record';
 
 /**
  * D87 Room photo sessions kept on this device (never uploaded, never part of the project). When the person keeps an
@@ -19,6 +21,8 @@ export interface RoomSession {
  /** The chosen area, run-length encoded (`encodeMask`). */
  readonly mask:Uint8Array;
  readonly plane:Quad|null;readonly options:readonly SavedOption[];
+ /** D109: the "make it real" plan for this room, when the customer started one. */
+ readonly plan?:PlanRecord;
 }
 export interface RoomSessionSummary {readonly id:string;readonly savedAt:number;readonly options:number;readonly thumb:Uint8Array}
 export type SessionProblem='quota'|'failed'|'damaged'|'missing';
@@ -42,7 +46,8 @@ export function isRoomSession(v:unknown):v is RoomSession{
  const s=v as Record<string,unknown>;
  return typeof s.id==='string'&&typeof s.savedAt==='number'&&Number.isSafeInteger(s.width)&&Number.isSafeInteger(s.height)&&(s.width as number)>0&&(s.height as number)>0
   &&isBytes(s.photo)&&s.photo.length>0&&isBytes(s.mask)&&(s.plane===null||Array.isArray(s.plane)&&s.plane.length===4&&s.plane.every(isPoint))
-  &&Array.isArray(s.options)&&s.options.length<=MAX_SESSION_OPTIONS&&s.options.every(o=>!!o&&typeof o==='object'&&typeof o.id==='string'&&typeof o.label==='string'&&isBytes(o.jpeg)&&o.jpeg.length>0&&(o.changes===undefined||isLayerList(o.changes)));
+  &&Array.isArray(s.options)&&s.options.length<=MAX_SESSION_OPTIONS&&s.options.every(o=>!!o&&typeof o==='object'&&typeof o.id==='string'&&typeof o.label==='string'&&isBytes(o.jpeg)&&o.jpeg.length>0&&(o.changes===undefined||isLayerList(o.changes)))
+  &&(s.plan===undefined||isPlanRecord(s.plan));
 }
 /** The sessions to remove so that at most `max` stay: the oldest first, never the one just saved. */
 export function sessionsToEvict(list:readonly Pick<RoomSessionSummary,'id'|'savedAt'>[],keep:string,max=MAX_SESSIONS):string[]{
