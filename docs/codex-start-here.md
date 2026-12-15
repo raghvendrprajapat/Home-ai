@@ -159,6 +159,7 @@ This file carries **every decision made so far**, including decisions made in ch
 | D102 | **AI Redesign 👍/👎 result feedback (owner "Batch 4 continue karo", 2026-12-15; Claude Code builder):** Good / Not good under each design, with the five MASTER §3.11 reasons for Not good; tapping again clears it. Stored with the version in the device store only (`DesignVersion.feedback`); nothing is sent, no analytics. Owner also deferred Home repair HR03/HR05 (D101-7). See `docs/decisions/ai-redesign.md` D102. |
 | D103 | **AI Redesign first-run intro cards (Batch 4, 2026-12-15; Claude Code builder):** three skippable cards above step 1 on the first new design; the last opens the photo picker. Remembered on the device (`gharplan.redesign.introSeen.v1`). No sample photo yet (needs the owner's photos). See `docs/decisions/ai-redesign.md` D103. |
 | D104 | **AI Redesign questions and answers (Batch 4, 2026-12-15; Claude Code builder):** eight FAQ items at the end of the AI Redesign page, answers limited to what the app does today; a test ties the numbers and button names in the answers to the real constants. No contact form (needs a server). See `docs/decisions/ai-redesign.md` D104. |
+| D105 | **Photo tool load can be recovered (2026-12-15; Claude Code builder):** a failed download of the Room Visualizer photo tool now offers Try again (downloads again) or, when the site was updated after the page opened, Reload page. See `docs/decisions/room-photo-visualizer.md`. |
 
 
 ## 3. Which model for which job (benchmark-based, 2026-10-11)
