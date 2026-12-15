@@ -17,7 +17,7 @@ Benchmarks stay `UNVERIFIED` or `BLOCKED` until a recorded run exists.
 | HR02 | Trades and problem kinds | LOW | HR01 | MERGED | #164 | 10 unit / 0 e2e | Hindi labels are drafts (O-R8) |
 | HR03 | Safety engine + device pre-check | HIGH | HR02 | NOT_STARTED | | | |
 | HR04 | Schema, validator, post-processing | HIGH | HR03 | NOT_STARTED | | | |
-| HR05 | Masking | HIGH | HR01 | NOT_STARTED | | | |
+| HR05 | Masking | HIGH | HR01 | READY_FOR_REVIEW | #166 | 18 unit (62 must-mask + 68 must-not cases) / 0 e2e | Built before HR03/HR04; not wired into any screen yet (HR08 does that); waits for Opus review (P4) |
 | HR06 | `/api/repair/diagnose` (OpenAI) | HIGH | HR04, HR05 | NOT_STARTED | | | Gate G-R1 |
 | HR07 | Photos step | MEDIUM | HR01 | MERGED | #165 | 34 unit (24 rules + 10 screen) / 7 e2e | Built before HR03–HR06 at the owner's request; sends nothing |
 | HR08 | Details step | LOW | HR05, HR07 | NOT_STARTED | | | |
@@ -41,7 +41,7 @@ Benchmarks stay `UNVERIFIED` or `BLOCKED` until a recorded run exists.
 | R2 Trades | HR02 | IMPLEMENTED | – |
 | R3 Problem kinds | HR02 | IMPLEMENTED | – |
 | R4 Photos | HR07 | IMPLEMENTED (device checks, tests; hint thresholds not tuned) | – |
-| R5 Details + masking | HR05, HR08 | NOT_STARTED | masking recall: UNVERIFIED |
+| R5 Details + masking | HR05, HR08 | PARTIAL (masking code + tests in HR05; details step is HR08) | masking recall on our table: 100% (62/62), false positives 0/68; not tuned on real user text |
 | R6 AI answer | HR04, HR06 | NOT_STARTED | – |
 | R7 Prompt | HR06 | NOT_STARTED | – |
 | R8 Safety | HR03 | NOT_STARTED | hazard recall: BLOCKED (O-R2) |

@@ -48,3 +48,15 @@ The owner then answered four questions:
 - **EXIF:** drawing through a canvas drops it. As a second guard, the prepared bytes are scanned for an APP1 "Exif" segment and a photo that has one is refused. The browser test builds a JPEG with an EXIF/GPS segment, checks that the fixture really has it, and checks that the prepared photo has none (independent scanner in the test, not the app's function).
 - The duplicate hint is computed when drawing the list (equal SHA-256 of the original bytes), so it disappears when one of the two photos is removed.
 - Hindi texts are first drafts (owner check O-R8).
+
+### HR05 (2026-12-15), HIGH: privacy masking, built before HR03/HR04 (it depends only on HR01)
+- `apps/web/src/repair/masking.ts` and `server/vercel/repair/masking.ts` are the same file. `masking.test.ts` compares them byte for byte and runs both on the shared table `server/vercel/repair/masking-cases.ts` (62 must-mask and 68 must-not cases). The server test imports the app file by relative path, exactly like `trades.test.ts`; the boundaries test allows it.
+- `maskPersonal(text) → {text, hits: {phone, email, id, failed}}`. On any internal error or a non-text input the text is dropped (`''`, `failed: true`): fail closed.
+- **Order:** e-mail, mobile, landline, 12-digit ID. Mobile and landline both become `[phone]`.
+- **Mobile:** optional `+91` / `91` / `0` (brackets allowed), then 10 digits starting 6–9 with at most one space or hyphen between digits. Our addition: when the digits are split into groups, every group must have at least 2 digits (a lone leading `0` is fine). This keeps lists such as "7 5 3 1 0 0 0 0 0 0" and pipe-size lists unmasked.
+- **Landline:** `0` + a 2–4 digit STD code written without a gap, then 6–8 digits with optional single spaces or hyphens. A date such as `01-03-2024 10:30` is not a landline because the STD code must be digits in a row.
+- **ID-like:** `dddd dddd dddd`, `dddd-dddd-dddd` or 12 digits in a row. A 12-digit run that is also a valid `91` + mobile is masked as `[phone]` (mobile is tested first); both hide the digits.
+- Digits must not touch other digits (a 9-digit or 11-digit run is left alone; 13+ digits too). Letters next to a number do not stop masking, so "abc9876543210xyz" is masked.
+- **Our addition:** Devanagari digits ०–९ count as digits when matching, so "९८७६५४३२१०" is hidden. The matching runs on an ASCII-digit copy, and the replacement is cut into the original text, so other Devanagari numbers such as "२ BHK" stay as written.
+- **Not covered (known limits):** numbers spelled in words ("nine eight seven…"), numbers with other separators such as dots or slashes, and 10-digit numbers with a single digit in the group pattern. The server masks again anyway (HR06).
+- Test checks: all 62 must-mask cases exact (recall 100%), 0 changes in 68 must-not cases, properties (no maximal 10-digit run starting 6–9 survives, never throws, text without digits or `@` is unchanged, masking twice equals masking once). A deliberate bug in the mobile or ID rule makes these tests fail (checked by hand).
