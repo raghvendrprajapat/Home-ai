@@ -61,6 +61,8 @@ const PAINTS=surfaceLibrary.filter(e=>e.material.id.startsWith('m_paint_')||e.ma
 const bytesOf=async(blob:Blob)=>new Uint8Array(await blob.arrayBuffer());
 const jpegBlob=(bytes:Uint8Array)=>new Blob([bytes as Uint8Array<ArrayBuffer>],{type:'image/jpeg'});
 const typing=(target:EventTarget|null)=>target instanceof HTMLInputElement||target instanceof HTMLSelectElement||target instanceof HTMLTextAreaElement||target instanceof HTMLElement&&target.getAttribute('role')==='slider';
+/** D106: the PhotoProblem an Error from photo-prep carries ('decode' for anything else). */
+const problemOf=(error:unknown):PhotoProblem=>error instanceof Error&&['type','size','small','decode','heic'].includes(error.message)?error.message as PhotoProblem:'decode';
 const hexRgb=(hex:string):Rgb=>{const v=/^#([0-9a-f]{6})$/i.exec(hex)?.[1]??'cccccc';return [parseInt(v.slice(0,2),16),parseInt(v.slice(2,4),16),parseInt(v.slice(4,6),16)];};
 
 /** A canvas showing pixels at their own size (CSS scales it); redrawn when the pixels change. */
@@ -88,8 +90,8 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  const [box,setBox]=useState({width:0,height:0});
  const [tool,setTool]=useState<AreaTool>('brush'),[brush,setBrush]=useState(24),[corners,setCorners]=useState<readonly Point[]>([]),[cornerNote,setCornerNote]=useState<'bad'|'set'|null>(null);
  const [mode,setMode]=useState<Mode>('paint'),[paint,setPaint]=useState(PAINTS.find(e=>e.material.id==='m_paint_blue')?.material.baseColor??'#bcd7ea');
- const [pattern,setPattern]=useState<Pattern|null>(null),[patternNote,setPatternNote]=useState<'loading'|'failed'|null>(null),[patternSize,setPatternSize]=useState(160),[turn,setTurn]=useState(false),[grout,setGrout]=useState(false),[groutColour,setGroutColour]=useState('#d9d6cf');
- const [picture,setPicture]=useState<Pixels|null>(null),[pictureNote,setPictureNote]=useState<'ready'|'failed'|null>(null);
+ const [pattern,setPattern]=useState<Pattern|null>(null),[patternNote,setPatternNote]=useState<'loading'|PhotoProblem|null>(null),[patternSize,setPatternSize]=useState(160),[turn,setTurn]=useState(false),[grout,setGrout]=useState(false),[groutColour,setGroutColour]=useState('#d9d6cf');
+ const [picture,setPicture]=useState<Pixels|null>(null),[pictureNote,setPictureNote]=useState<PhotoProblem|null>(null);
  const [result,setResult]=useState<SurfaceEditResult|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState<{key:'vizRendering'|'vizRenderFailed'|'vizNeedArea'|'vizNeedPattern'|'vizNeedPicture'|'vizNeedCorners'|'vizKeepFull'}|{key:'vizRendered';ms:number}|null>(null);
  const [stage,setStage]=useState<Stage>('area'),[variants,setVariants]=useState<Variant[]>([]),[optionName,setOptionName]=useState(''),[pairA,setPairA]=useState(''),[pairB,setPairB]=useState('');
  const [saveState,setSaveState]=useState<SaveOutcome|'busy'|null>(null),[shareable]=useState(canShareImages);
@@ -122,7 +124,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
    if(shownResult){setResult({...shownResult,changed:0,ms:0});setStage('result');}
   }
   history.current=h;setPhoto(p);
- }).catch(e=>{if(live)closeRef.current((e instanceof Error&&['type','size','small','decode'].includes(e.message)?e.message:'decode') as PhotoProblem);});return()=>{live=false;};},[file]);
+ }).catch(e=>{if(live)closeRef.current(problemOf(e));});return()=>{live=false;};},[file]);
  useEffect(()=>()=>{render.current?.abort();aiRun.current?.abort();tapRun.current?.abort();testRun.current?.abort();for(const v of variantsRef.current)URL.revokeObjectURL(v.url);},[]);
  // Someone who signed in before reconnects quietly; anyone else never loads the cloud library from here.
  useEffect(()=>{let used:boolean;try{used=cloudWasUsed(globalThis.localStorage??null,location.search);}catch{used=false;}if(cloud&&used&&cloud.getSnapshot().status==='idle')void cloud.ensure();},[cloud]);
@@ -222,12 +224,14 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
 
  // Pattern and picture references are decoded on the device; the last one chosen wins.
  const loadPattern=async(name:string,en:string,blob:Promise<Blob>)=>{
-  const ticket=++referenceTicket.current;setPatternNote('loading');
+  const ticket=++referenceTicket.current;setPatternNote('loading');setStatus(null);
   try{const pixels=await prepareReference(await blob,512);if(ticket===referenceTicket.current){setPattern({name,en,pixels});setPatternNote(null);}}
-  catch{if(ticket===referenceTicket.current)setPatternNote('failed');}
+  catch(error){if(ticket===referenceTicket.current)setPatternNote(problemOf(error));}
  };
  const finishBlob=async(file:string)=>{const base=new URL(import.meta.env.BASE_URL,window.location.href),response=await fetch(new URL(`textures/${file}/color.jpg`,base));if(!response.ok)throw new Error('pattern');return response.blob();};
- const loadPicture=async(chosen:File|undefined)=>{if(!chosen)return;try{setPicture(await prepareReference(chosen,1024));setPictureNote('ready');}catch{setPicture(null);setPictureNote('failed');}};
+ const loadPicture=async(chosen:File|undefined)=>{if(!chosen)return;setStatus(null);try{setPicture(await prepareReference(chosen,1024));setPictureNote(null);}catch(error){setPicture(null);setPictureNote(problemOf(error));}};
+ /** D106: a picture needs the 4 corners; this takes the person straight to that tool. */
+ const startCorners=()=>{setTool('corners');setCorners([]);setCornerNote(null);setStage('area');setStatus(null);};
 
  const material=():SurfaceMaterial|null=>mode==='paint'?{kind:'paint',rgb:hexRgb(paint)}:mode==='pattern'?pattern&&{kind:'pattern',texture:pattern.pixels,sizePx:patternSize,rotate:turn?90:0,grout:grout?hexRgb(groutColour):null}:picture&&{kind:'picture',image:picture};
  const show=async()=>{
@@ -442,7 +446,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
      <section className="viz-section" aria-label={t('vizStepMaterial')}>
       <h3>{t('vizStepMaterial')}</h3>
       <div className="viz-tools" role="group" aria-label={t('vizMaterialKind')}>
-       {(['paint','pattern','picture'] as const).map(id=><button key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{t(id==='paint'?'vizModePaint':id==='pattern'?'vizModePattern':'vizModePicture')}</button>)}
+       {(['paint','pattern','picture'] as const).map(id=><button key={id} aria-pressed={mode===id} onClick={()=>{setMode(id);setStatus(null);}}>{t(id==='paint'?'vizModePaint':id==='pattern'?'vizModePattern':'vizModePicture')}</button>)}
       </div>
       {mode==='paint'&&<>
        <div className="viz-swatches" role="group" aria-label={t('vizPaintColours')}>{PAINTS.map(e=><button key={e.material.id} className="viz-swatch" aria-pressed={paint.toLowerCase()===e.material.baseColor.toLowerCase()} aria-label={surfaceMaterialName(e.material,locale)} title={surfaceMaterialName(e.material,locale)} style={{backgroundColor:e.material.baseColor}} onClick={()=>setPaint(e.material.baseColor)}/>)}</div>
@@ -454,8 +458,8 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
        <p className="viz-subhead">{t('vizPatternFinishes')}</p>
        <div className="viz-finishes">{FINISHES.map(f=>{const entry=[...surfaceLibrary,...surfaceTextureLibrary].find(e=>e.material.id===f.id)!,name=surfaceMaterialName(entry.material,locale);return <button key={f.id} aria-pressed={pattern?.name===name} onClick={()=>{void loadPattern(name,surfaceMaterialName(entry.material,'en'),finishBlob(f.file));}}><span className="viz-chip" style={{backgroundColor:entry.material.baseColor}} aria-hidden="true"/>{name}</button>;})}</div>
        {patternNote==='loading'&&<p role="status">{t('vizPatternLoading')}</p>}
-       {patternNote==='failed'&&<p role="alert">{t('vizPatternFailed')}</p>}
-       {pattern&&patternNote!=='loading'&&<p role="status">{t('vizPatternChosen',{name:pattern.name})}</p>}
+       {patternNote&&patternNote!=='loading'&&<p role="alert">{t('vizMaterialFailed')} {t(`vizPhoto_${patternNote}`)}</p>}
+       {pattern&&!patternNote&&<div className="viz-material-chosen"><span className="viz-material-thumb"><PixelCanvas pixels={pattern.pixels} label={t('vizPatternChosen',{name:pattern.name})} testId="viz-pattern-thumb"/></span><p role="status">{t('vizPatternChosen',{name:pattern.name})}</p></div>}
        <label>{t('vizPatternSize')}<input type="range" min={24} max={480} step={8} value={patternSize} aria-label={t('vizPatternSize')} onChange={event=>setPatternSize(Number(event.target.value))}/></label>
        <label className="ai-check"><input type="checkbox" checked={turn} onChange={event=>setTurn(event.target.checked)}/>{t('vizPatternTurn')}</label>
        <label className="ai-check"><input type="checkbox" checked={grout} onChange={event=>setGrout(event.target.checked)}/>{t('vizGrout')}</label>
@@ -464,12 +468,13 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
       {mode==='picture'&&<>
        <button className="viz-upload" onClick={()=>pictureInput.current?.click()}>{t('vizPictureUpload')}</button>
        <input ref={pictureInput} className="viz-file" type="file" accept="image/*" tabIndex={-1} aria-hidden="true" onChange={event=>{void loadPicture(event.target.files?.[0]);event.target.value='';}}/>
-       {pictureNote==='ready'&&<p role="status">{t('vizPictureReady')}</p>}
-       {pictureNote==='failed'&&<p role="alert">{t('vizPictureFailed')}</p>}
-       {!h?.plane()&&<p className="structure-note">{t('vizNeedCorners')}</p>}
+       {pictureNote&&<p role="alert">{t('vizMaterialFailed')} {t(`vizPhoto_${pictureNote}`)}</p>}
+       {picture&&!pictureNote&&<div className="viz-material-chosen"><span className="viz-material-thumb"><PixelCanvas pixels={picture} label={t('vizPictureReady')} testId="viz-picture-thumb"/></span><p role="status">{t('vizPictureReady')}</p></div>}
+       {!h?.plane()&&<><p className="structure-note">{t('vizNeedCorners')}</p><button onClick={startCorners}>{t('vizCornersNow')}</button></>}
       </>}
       <button className="primary-button" disabled={busy} onClick={()=>{void show();}}>{t('vizShow')}</button>
       {status&&<p role={status.key==='vizRenderFailed'||status.key==='vizKeepFull'||status.key.startsWith('vizNeed')?'alert':'status'}>{status.key==='vizRendered'?t('vizRendered',{ms:status.ms}):t(status.key)}</p>}
+      {status?.key==='vizNeedCorners'&&<button onClick={startCorners}>{t('vizCornersNow')}</button>}
       {testAi&&<div className="viz-ai" data-testid="viz-ai-test">
        <h4>{t('roomAiTitle')}<span className="viz-ai-test-badge">{t('roomAiTestTitle')}</span></h4>
        <p>{t('roomAiTestIntro')}</p>

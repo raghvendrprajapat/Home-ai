@@ -211,7 +211,7 @@ export function RedesignView({locale,ai,store:given,projectId=null,showIntro,onL
    // A new photo starts a new design; the one shown before stays in My designs.
    await showPhoto(await prepare(typed,LIMITS),true);
   }catch(error){
-   const code=error instanceof Error?error.message:'';setPhotoProblem(code==='type'||code==='size'||code==='small'?code:'decode');
+   const code=error instanceof Error?error.message:'';setPhotoProblem(code==='type'||code==='size'||code==='small'||code==='heic'?code:'decode');
   }
  };
  const choice=():DesignChoice=>({mode,space,style,custom:style===CUSTOM_STYLE?custom.trim():'',mood,palette,strictness,elements:mode==='garden'?elements:[],maintenance:mode==='garden'?maintenance:null});

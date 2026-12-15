@@ -8,13 +8,23 @@ export interface Pixels {readonly width:number;readonly height:number;readonly d
 export const MAX_PHOTO_BYTES=15*1024*1024,WORK_LONG=1536,WORK_SHORT=1024,MIN_PHOTO_EDGE=32;
 /** Decoded photos above this many pixels (a 12 MP photo is ~48 MB as RGBA) are refused before any copy is made. */
 export const MAX_DECODED_PIXELS=50_000_000;
-export type PhotoProblem='type'|'size'|'small'|'decode';
+/** D106: 'heic' is an iPhone/Samsung HEIC photo the browser could not decode (Chrome on most phones cannot). */
+export type PhotoProblem='type'|'size'|'small'|'decode'|'heic';
 
-/** Cheap checks before decoding: an image type, not empty, at most 15 MB (the same limit as Photo or sketch to plan). */
+/**
+ * D106: true for an image type, and also for no type at all or a generic one: some Android galleries, file managers,
+ * Drive and chat-app downloads send a photo without its type. Those files go to the decoder, which decides.
+ */
+export function looksLikeImage(type:string):boolean{return type===''||type==='application/octet-stream'||type.startsWith('image/');}
+/** D106: a HEIC/HEIF photo by its type or its file name (the type is often missing). */
+export function isHeic(file:{readonly type:string;readonly name?:string}):boolean{return /^image\/hei[cf]/i.test(file.type)||/\.hei[cf]$/i.test(file.name??'');}
+/** Cheap checks before decoding: an image (or untyped) file, not empty, at most 15 MB (as Photo or sketch to plan). */
 export function checkPhotoFile(file:Pick<File,'type'|'size'>,maxBytes=MAX_PHOTO_BYTES):PhotoProblem|null{
- if(!file.type.startsWith('image/'))return 'type';
+ if(!looksLikeImage(file.type))return 'type';
  return file.size<1||file.size>maxBytes?'size':null;
 }
+/** The problem for a file the decoder refused: HEIC gets its own advice. */
+const undecodable=(file:Blob)=>isHeic({type:file.type,name:file instanceof File?file.name:''})?'heic':'decode';
 /** D96: other limits for a caller (AI Redesign: 25 MB and a short side of at least 512 px). */
 export interface PhotoLimits {readonly maxBytes:number;readonly minShort:number}
 /** The working size for a decoded photo: one uniform scale, never above 1, fitting 1536 × 1024 in either orientation. */
@@ -50,7 +60,7 @@ export async function decodeUpright(file:Blob):Promise<Upright>{
 /** Opens the photo at working size. Throws an Error whose message is a PhotoProblem. */
 export async function preparePhoto(file:File,limits:PhotoLimits={maxBytes:MAX_PHOTO_BYTES,minShort:MIN_PHOTO_EDGE}):Promise<Pixels>{
  const problem=checkPhotoFile(file,limits.maxBytes);if(problem)throw new Error(problem);
- let upright:Upright;try{upright=await decodeUpright(file);}catch{throw new Error('decode');}
+ let upright:Upright;try{upright=await decodeUpright(file);}catch{throw new Error(undecodable(file));}
  const canvas=document.createElement('canvas');
  try{
   if(Math.min(upright.width,upright.height)<Math.max(MIN_PHOTO_EDGE,limits.minShort))throw new Error('small');
@@ -64,10 +74,13 @@ export async function preparePhoto(file:File,limits:PhotoLimits={maxBytes:MAX_PH
  }catch(error){throw error instanceof Error&&['size','small','decode'].includes(error.message)?error:new Error('decode');}
  finally{upright.release();canvas.width=canvas.height=0;}
 }
-/** A small reference picture (pattern or wall art), decoded upright and kept at most `edge` px on its long side. */
+/**
+ * A small reference picture (pattern or wall art), decoded upright and kept at most `edge` px on its long side.
+ * Throws an Error whose message is a PhotoProblem (D106: untyped files are tried, and each refusal says why).
+ */
 export async function prepareReference(file:Blob,edge=1024):Promise<Pixels>{
- if(!file.type.startsWith('image/')||file.size<1||file.size>MAX_PHOTO_BYTES)throw new Error('type');
- let upright:Upright;try{upright=await decodeUpright(file);}catch{throw new Error('decode');}
+ const problem=checkPhotoFile(file);if(problem)throw new Error(problem);
+ let upright:Upright;try{upright=await decodeUpright(file);}catch{throw new Error(undecodable(file));}
  const canvas=document.createElement('canvas');
  try{
   if(upright.width<4||upright.height<4||upright.width*upright.height>MAX_DECODED_PIXELS)throw new Error('decode');
