@@ -251,3 +251,25 @@ byte-identical), request contents (code, fields, room PNG 992×672, RGBA mask tr
 message → right code; Cancel; tap-to-select union + Undo. `tests/e2e/room-photo-ai-test-off.spec.ts`: with the flag off
 there is no test-mode UI and no `/api/room-ai` request. A Node harness ran the real `api/` entry files: 503/204/403/
 401/413/400 with zero provider calls.
+
+## D105: photo tool load failure can be recovered (2026-12-15, Claude Code builder)
+
+**Problem (owner report, live site):** "The photo tool could not load. Please try again." appeared on the Room Visualizer
+page, and trying again could never work. The tool's code file is downloaded only when a photo is chosen. `React.lazy`
+keeps a failed download for good, so a weak network moment or a page left open across a site update (the old code file
+name no longer exists after a new deploy) left the page stuck until a manual reload, and the page offered no button.
+The live code files were checked and download correctly; a fresh page works.
+
+**Decision:**
+- `retryingLoader` (`apps/web/src/visualizer/view-loader.ts`) keeps a successful download and forgets a failed one.
+- On failure, `appIsOutdated` fetches `/` without cache and compares its `/assets/index-*.js` name with this page's.
+  Different name: "GharPlan has a new version. Reload the page…" with **Reload page** (asks to save the drawing first).
+  Anything else (no network, development page, Android bundled files): "Check your internet and try again" with
+  **Try again**, which downloads again.
+- No automatic reload: a reload can drop drawing changes that are not saved yet, so the person chooses.
+
+**Tests:** `view-loader.test.ts`, `room-photo-load-ui.test.tsx` and `tests/e2e-start/room-photo-load.spec.ts` (a real
+build: the code file is blocked once, then Try again opens the tool; a 404 plus a newer site page shows Reload page).
+
+**Not covered:** other lazily loaded parts (e.g. the furnished design gallery) keep their current behaviour.
+
