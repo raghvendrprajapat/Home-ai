@@ -27,6 +27,7 @@ import type {DesignMode,Strictness} from './catalogue';
 import {createRedesignAi} from './redesign-client';
 import {DesignList} from './DesignList';
 import {cropPixels,PhotoCrop,rotatePixels} from './PhotoTools';
+import {ResultFeedback} from './ResultFeedback';
 import {coverage,draftRequest,EditOptions,MaskPainter,PaintBar,START_DRAFT,usesMask} from './EditTools';
 import type {EditDraft,PaintTool} from './EditTools';
 import {EDIT_TOOLS} from './edit-catalogue';
@@ -325,6 +326,7 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
  };
  const storeAct=async(work:()=>Promise<void>)=>{setStatus(null);try{await work();}catch(e){setStatus({kind:'store',code:e instanceof DesignStoreError?e.code:'failed'});}};
  const favourite=(v:DesignVersion)=>storeAct(async()=>{const next=await store.favouriteVersion(v.projectId,v.id,!v.favourite);setVersions(list=>list.map(o=>o.id===next.id?next:o));});
+ const rate=(v:DesignVersion,next:Parameters<typeof store.setFeedback>[2])=>storeAct(async()=>{const saved=await store.setFeedback(v.projectId,v.id,next);setVersions(list=>list.map(o=>o.id===saved.id?saved:o));});
  const removeVersion=(v:DesignVersion)=>storeAct(async()=>{
   const after=await store.removeVersion(v.projectId,v.id);setAskDelete(null);setProject(after.project);setVersions(after.versions);
   const gone=images.current.get(v.imageId);if(gone){revoke(gone.url);images.current.delete(v.imageId);}
@@ -457,6 +459,7 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
     <button type="button" className="design-secondary" aria-pressed={shown.favourite} disabled={busy} onClick={()=>{void favourite(shown);}}><Icon name="star"/>{t('designVersionFavourite')}</button>
     <button type="button" className="design-secondary" disabled={busy} onClick={()=>setAskDelete(shown.id)}>{t('designVersionDelete')}</button>
    </div>
+   <ResultFeedback locale={locale} feedback={shown.feedback} disabled={busy} onChange={next=>{void rate(shown,next);}}/>
    <button type="button" className="design-secondary design-wide" aria-expanded={editing} aria-controls="design-edit" disabled={!ai} onClick={()=>{setEditing(open=>!open);setFull(false);}}>{t('designEditTitle')}</button>
    {editing&&<div id="design-edit" className="design-edit" data-testid="design-edit">
     <Chips name="design-edit-tool" legend={t('designEditToolLabel')} value={draft.tool} onChange={id=>{if(id)setDraft(d=>({...d,tool:id}));}} options={EDIT_TOOLS.map(x=>({id:x.id,text:pick(x.label,locale)}))}/>

@@ -136,6 +136,20 @@ Claude; the browser tests use a stand-in answer.
   test 4/4 on repeat. Not checked on a real phone; there the synchronous encode holds the screen while it runs (its length
   on a budget phone is not measured yet).
 
+## D102: 👍/👎 on a design (MASTER §3.11 result feedback; owner "Batch 4 continue karo", 2026-12-15)
+
+- Under the result, "Is this design useful?" with **Good** and **Not good**. For "Not good", optional reasons: the
+  room layout changed, looks unreal, wrong style, visible mistakes, something else (the five of MASTER §3.11).
+  Tapping the chosen button again removes the answer.
+- The answer is stored **with the version** in the device store (`DesignVersion.feedback`, IndexedDB
+  `gharplan-redesign`). Older versions without it stay valid. The photo cannot be rated. Duplicate copies it with
+  the version. Reasons are kept once each, in a fixed order, and only with "Not good"; a damaged record is refused
+  like any other damaged version.
+- **Nothing is sent.** There is no server, account or analytics behind it (those are later). It helps the person
+  remember which versions worked; it does not teach the AI anything. The screen says this in one line.
+- Not built from §3.11: the rating prompt (needs a store listing and counting downloads) and the help centre contact form
+  (needs a server). The FAQ and intro cards are separate Batch 4 items.
+
 ## Not built (owner: later)
 
 Accounts, cloud storage and database, credits and prices, payment, admin, emails, monthly AI cost cap, sample photos,

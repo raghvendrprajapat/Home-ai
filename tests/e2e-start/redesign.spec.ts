@@ -311,3 +311,38 @@ test('D95: Hindi labels on the AI Redesign page', async ({ page }) => {
   await expect(page.getByText('पूजा घर', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'डिज़ाइन बनाएँ', exact: true })).toBeVisible();
 });
+
+test('Batch 4 (phone 360x800): 👍/👎 on a design is kept on the device after reload; tapping again removes it; nothing extra is sent', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.addInitScript(() => { try { localStorage.setItem('gharplan.roomAi.testCode', 'owner-code-2026'); localStorage.setItem('gharplan.roomAi.testConsent.v1', '2026-12-07T00:00:00.000Z'); } catch { /* opaque origins have no storage */ } });
+  await openRedesign(page);
+  const result = await picture(page, 'ai'), seen = await fakeDesign(page, () => ({ status: 200, body: { ok: true, image: result.toString('base64'), width: AIW, height: AIH } }));
+  const requests: string[] = []; page.on('request', r => { if (r.url().includes('/api/')) requests.push(new URL(r.url()).pathname); });
+  await page.getByTestId('design-file').setInputFiles({ name: 'room.png', mimeType: 'image/png', buffer: await picture(page, 'room') });
+  await page.getByText('Bedroom', { exact: true }).click();
+  await page.getByRole('button', { name: 'Make design', exact: true }).click();
+  const feedback = page.getByTestId('design-feedback');
+  await expect(feedback).toBeVisible();
+  await expect(feedback).toContainText('Your answer is kept only on this phone. Nothing is sent.');
+  await feedback.getByRole('button', { name: 'Not good', exact: true }).click();
+  await expect(feedback.getByRole('button', { name: 'Not good', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await feedback.getByText('Wrong style', { exact: true }).click();
+  await feedback.getByText('The room layout changed', { exact: true }).click();
+  await expect(feedback.getByRole('checkbox', { name: 'Wrong style' })).toBeChecked();
+  for (const name of ['Good', 'Not good']) expect((await feedback.getByRole('button', { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.reload();
+  await page.getByRole('button', { name: 'Open AI Redesign', exact: true }).click();
+  await page.getByTestId('design-list').getByRole('button', { name: /^Open Bedroom · / }).click();
+  await expect(feedback.getByRole('button', { name: 'Not good', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(feedback.getByRole('checkbox', { name: 'Wrong style' })).toBeChecked();
+  await expect(feedback.getByRole('checkbox', { name: 'The room layout changed' })).toBeChecked();
+  await expect(feedback.getByRole('checkbox', { name: 'Looks unreal' })).not.toBeChecked();
+  await feedback.getByRole('button', { name: 'Good', exact: true }).click();
+  await expect(feedback.getByRole('button', { name: 'Good', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(feedback.getByRole('checkbox')).toHaveCount(0);
+  await feedback.getByRole('button', { name: 'Good', exact: true }).click();
+  await expect(feedback.getByRole('button', { name: 'Good', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  expect(seen).toHaveLength(1);
+  expect(requests.filter(p => p !== '/api/room-ai/status')).toEqual(['/api/room-ai/design']);
+});
