@@ -39,6 +39,10 @@ import type {ZoomView} from './view-zoom';
 type AreaTool='brush'|'erase'|'corners'|'ai-tap';
 type Mode='paint'|'pattern'|'picture';
 type Stage='area'|'result'|'compare';
+/** D108: one step at a time on the screen: choose the area, choose the material, see and keep the result. */
+type Step='area'|'material'|'result';
+const STEPS:readonly Step[]=['area','material','result'];
+const STEP_LABEL={area:'vizViewArea',material:'vizStepMaterialShort',result:'vizStepResultShort'} as const;
 /** `en` is the English name sent to the AI prompt (the server allows only a short cleaned label). */
 type Pattern={readonly name:string;readonly en:string;readonly pixels:Pixels};
 type AiNote=Readonly<{kind:'phase';phase:AiPhase}|{kind:'done';kept:boolean}|{kind:'problem';code:AiProblem;again:boolean}|{kind:'resuming'}|{kind:'other-photo'}>;
@@ -110,6 +114,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  const [pattern,setPattern]=useState<Pattern|null>(null),[patternNote,setPatternNote]=useState<'loading'|PhotoProblem|null>(null),[patternSize,setPatternSize]=useState(160),[turn,setTurn]=useState(false),[grout,setGrout]=useState(false),[groutColour,setGroutColour]=useState('#d9d6cf');
  const [picture,setPicture]=useState<Pixels|null>(null),[pictureNote,setPictureNote]=useState<PhotoProblem|null>(null);
  const [result,setResult]=useState<SurfaceEditResult|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState<{key:'vizRendering'|'vizRenderFailed'|'vizNeedArea'|'vizNeedPattern'|'vizNeedPicture'|'vizNeedCorners'|'vizKeepFull'}|{key:'vizRendered';ms:number}|null>(null);
+ const [step,setStep]=useState<Step>(session?.options.length?'result':'area');
  const [stage,setStage]=useState<Stage>('area'),[variants,setVariants]=useState<Variant[]>([]),[optionName,setOptionName]=useState(''),[pairA,setPairA]=useState(''),[pairB,setPairB]=useState('');
  const [saveState,setSaveState]=useState<SaveOutcome|'busy'|null>(null),[shareable]=useState(canShareImages);
  const render=useRef<AbortController|null>(null),referenceTicket=useRef(0),variantsRef=useRef<Variant[]>([]);
@@ -198,9 +203,11 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
   ctx.putImageData(img,r.x0,r.y0);
  },[]);
  // A full overlay repaint (6 MB of RGBA at working size) only when needed: a new overlay canvas, Undo, Redo or Clear.
+ // D108: `frameShown` is a dependency because the canvas mounts only once the stage has been measured, which can be one
+ // render after the photo arrives; without it a phone could briefly show (and draw on) a default 300×150 canvas.
  // Strokes and corner fills paint just their own rectangle as they happen.
  const overlayStale=useRef(true);
- useLayoutEffect(()=>{const c=overlay.current;if(!c||!photo||stage!=='area')return;if(c.width!==photo.width||c.height!==photo.height){c.width=photo.width;c.height=photo.height;overlayStale.current=true;}if(overlayStale.current){overlayStale.current=false;drawOverlay();}},[photo,stage,drawOverlay,maskVersion]);
+ useLayoutEffect(()=>{const c=overlay.current;if(!c||!photo||stage!=='area')return;if(c.width!==photo.width||c.height!==photo.height){c.width=photo.width;c.height=photo.height;overlayStale.current=true;}if(overlayStale.current){overlayStale.current=false;drawOverlay();}},[photo,stage,drawOverlay,maskVersion,frameShown]);
 
  // Brush / Eraser strokes draw live, then become one undoable step; "4 corners" collects taps.
  // D87: pointer → working pixel goes through the zoom view (pure `screenToPixel`); the brush keeps its size on screen.
@@ -249,7 +256,11 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  const finishBlob=async(file:string)=>{const base=new URL(import.meta.env.BASE_URL,window.location.href),response=await fetch(new URL(`textures/${file}/color.jpg`,base));if(!response.ok)throw new Error('pattern');return response.blob();};
  const loadPicture=async(chosen:File|undefined)=>{if(!chosen)return;setStatus(null);try{setPicture(await prepareReference(chosen,1024));setPictureNote(null);}catch(error){setPicture(null);setPictureNote(problemOf(error));}};
  /** D106: a picture needs the 4 corners; this takes the person straight to that tool. */
- const startCorners=()=>{setTool('corners');setCorners([]);setCornerNote(null);setStage('area');setStatus(null);};
+ const startCorners=()=>{setTool('corners');setCorners([]);setCornerNote(null);setStage('area');setStep('area');setStatus(null);};
+ /** D108: moving between steps. The area and material steps show the photo with its area; the result step the result. */
+ const goStep=(next:Step)=>{setStep(next);setStatus(null);setStage(next!=='result'?'area':result?'result':variants.length>=2?'compare':'area');};
+ /** "Next" from the area step: only with an area chosen (the material step can still be opened from its tab). */
+ const toMaterial=()=>{if(!history.current||history.current.isEmpty()){setStatus({key:'vizNeedArea'});return;}goStep('material');};
 
  const material=():SurfaceMaterial|null=>mode==='paint'?{kind:'paint',rgb:hexRgb(paint)}:mode==='pattern'?pattern&&{kind:'pattern',texture:pattern.pixels,sizePx:patternSize,rotate:turn?90:0,grout:grout?hexRgb(groutColour):null}:picture&&{kind:'picture',image:picture};
  const show=async()=>{
@@ -258,7 +269,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
   if(mode==='picture'&&!h.plane()){setStatus({key:'vizNeedCorners'});return;}
   const m=material();if(!m){setStatus({key:mode==='pattern'?'vizNeedPattern':'vizNeedPicture'});return;}
   render.current?.abort();const controller=new AbortController();render.current=controller;setBusy(true);setStatus({key:'vizRendering'});
-  try{const out=await provider.render({photo,mask:new Uint8Array(h.mask),plane:h.plane(),material:m},controller.signal);if(controller.signal.aborted)return;setResult(out);setStage('result');setStatus({key:'vizRendered',ms:Math.round(out.ms)});setSaveState(null);}
+  try{const out=await provider.render({photo,mask:new Uint8Array(h.mask),plane:h.plane(),material:m},controller.signal);if(controller.signal.aborted)return;setResult(out);setStage('result');setStep('result');setStatus({key:'vizRendered',ms:Math.round(out.ms)});setSaveState(null);}
   catch{if(!controller.signal.aborted)setStatus({key:'vizRenderFailed'});}
   finally{if(render.current===controller){render.current=null;setBusy(false);}}
  };
@@ -296,7 +307,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  // D86 AI preview. A first tap makes a new clientJobId; "Try again" and "Keep waiting" reuse the same request, so the
  // server answers the same job and never takes a second preview.
  const showAiResult=async(out:SurfaceEditResult)=>{
-  setResult(out);setStage('result');setSaveState(null);
+  setResult(out);setStage('result');setStep('result');setSaveState(null);
   const label=variantsRef.current.some(v=>v.label===t('roomAiOption'))?nextLetter(variantsRef.current,t('roomAiOption')):t('roomAiOption');
   setAiNote({kind:'done',kept:await keepPixels(out,label)});
  };
@@ -379,7 +390,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
    const out=await testAi.provider.render({photo,mask:new Uint8Array(h.mask),plane:h.plane(),material:m,test:{label,colour:mode==='paint'?paint:null,surface,kind:mode,references,note,
     onPhase:(phase,percent)=>{if(!controller.signal.aborted)setTestNote(percent===undefined?{kind:'phase',phase}:{kind:'phase',phase,percent});}}},controller.signal);
    if(controller.signal.aborted)return;
-   setResult(out);setStage('result');setSaveState(null);
+   setResult(out);setStage('result');setStep('result');setSaveState(null);
    const optionLabel=variantsRef.current.some(v=>v.label===t('roomAiOption'))?nextLetter(variantsRef.current,t('roomAiOption')):t('roomAiOption');
    setTestNote({kind:'done',kept:await keepPixels(out,optionLabel)});
   }catch(error){
@@ -393,7 +404,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  const remove=(id:string)=>{
   const v=variants.find(x=>x.id===id);if(v)URL.revokeObjectURL(v.url);
   const next=variants.filter(x=>x.id!==id),a=next.some(x=>x.id===pairA)?pairA:next[0]?.id??'',b=next.some(x=>x.id===pairB)&&pairB!==a?pairB:next.find(x=>x.id!==a)?.id??'';
-  variantsRef.current=next;setVariants(next);setPairA(a);setPairB(b);if(next.length<2&&stage==='compare')setStage(result?'result':'area');
+  variantsRef.current=next;setVariants(next);setPairA(a);setPairB(b);if(next.length<2&&stage==='compare'){setStage(result?'result':'area');if(!result)setStep('area');}
   if(savedOnce.current)persist();
  };
  const save=async(share:boolean)=>{if(!result||saveState==='busy')return;setSaveState('busy');try{setSaveState(share?await shareResult(result,t('vizWatermark'),t('toolPhoto')):await saveResult(result,t('vizWatermark')));}catch{setSaveState('failed');}};
@@ -429,113 +440,125 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
      {stage==='compare'&&a&&b&&<CompareSlider testId="viz-options" style={{width:'100%',height:'100%'}} contentStyle={zoomed} label={t('vizOptionDivider')} leftLabel={a.label} rightLabel={b.label} left={<img className="viz-canvas" src={a.url} alt={a.label}/>} right={<img className="viz-canvas" src={b.url} alt={b.label}/>}/>}
      <span className="viz-zoom-level" role="status" data-testid="viz-zoom-level">{t('vizZoomLevel',{zoom:view.scale.toFixed(1)})}</span>
     </div>}
-   </div>
-   <div className="viz-controls">
     {photo&&<div className="viz-zoombar" role="group" aria-label={t('vizZoomControls')}>
      <button className="viz-zoom-button" aria-label={t('vizZoomOut')} title={t('vizZoomOut')} disabled={!isZoomed(view)} onClick={()=>zoomBy(1/ZOOM_STEP)}>−</button>
      <button className="viz-zoom-button" aria-label={t('vizZoomIn')} title={t('vizZoomIn')} disabled={view.scale>=MAX_ZOOM-1e-9} onClick={()=>zoomBy(ZOOM_STEP)}>+</button>
      <button aria-label={t('vizZoomFitLabel')} disabled={!isZoomed(view)} onClick={()=>setView(FIT_VIEW)}>{t('vizZoomFit')}</button>
      <button aria-pressed={moveMode} onClick={()=>setMoveMode(m=>!m)}>{t('vizMovePhoto')}</button>
     </div>}
-    <p className="viz-note">{t('vizPreviewNote')}</p>
-    {photo&&<>
-     <div className="viz-view" role="group" aria-label={t('vizView')}>
-      <button aria-pressed={stage==='area'} onClick={()=>setStage('area')}>{t('vizViewArea')}</button>
-      <button aria-pressed={stage==='result'} disabled={!result} onClick={()=>setStage('result')}>{t('vizViewResult')}</button>
-      <button aria-pressed={stage==='compare'} disabled={variants.length<2} onClick={()=>setStage('compare')}>{t('vizViewCompare')}</button>
+   </div>
+   <div className="viz-controls">
+    {photo&&<nav className="viz-steps" aria-label={t('vizSteps')}>
+     {STEPS.map((id,i)=><button key={id} className="viz-step" aria-current={step===id?'step':undefined} disabled={id==='result'&&!result&&variants.length<2} onClick={()=>goStep(id)}><span className="viz-step-num" aria-hidden="true">{i+1}</span>{t(STEP_LABEL[id])}</button>)}
+    </nav>}
+    {photo&&step==='area'&&<section className="viz-section" aria-label={t('vizStepArea')}>
+     <p className="viz-lead">{t('vizAreaHelp')}</p>
+     <div className="viz-tools" role="group" aria-label={t('vizAreaTools')}>
+      {(['brush','erase','corners'] as const).map(id=><button key={id} aria-pressed={tool===id} onClick={()=>{setTool(id);setCorners([]);setCornerNote(null);setStage('area');}}>{t(id==='brush'?'vizBrush':id==='erase'?'vizEraser':'vizCorners')}</button>)}
+      {(roomAi||testAi)&&<button aria-pressed={tool==='ai-tap'} onClick={()=>(testAi?withTestAccess:withConsent)(()=>{setTool('ai-tap');setCorners([]);setCornerNote(null);setStage('area');setTapNote(null);})}>{t('roomAiTap')}</button>}
      </div>
-     <section className="viz-section" aria-label={t('vizStepArea')}>
-      <h3>{t('vizStepArea')}</h3><p>{t('vizAreaHelp')}</p><p className="structure-note">{t('vizZoomHelp')}</p>
-      <div className="viz-tools" role="group" aria-label={t('vizAreaTools')}>
-       {(['brush','erase','corners'] as const).map(id=><button key={id} aria-pressed={tool===id} onClick={()=>{setTool(id);setCorners([]);setCornerNote(null);setStage('area');}}>{t(id==='brush'?'vizBrush':id==='erase'?'vizEraser':'vizCorners')}</button>)}
-       {(roomAi||testAi)&&<button aria-pressed={tool==='ai-tap'} onClick={()=>(testAi?withTestAccess:withConsent)(()=>{setTool('ai-tap');setCorners([]);setCornerNote(null);setStage('area');setTapNote(null);})}>{t('roomAiTap')}</button>}
-      </div>
-      {tool==='ai-tap'&&(roomAi||testAi)&&<p role="status" data-testid="ai-tap-note">{tapNote==='busy'?t('roomAiTapping'):tapNote==='added'?t('roomAiTapAdded'):tapNote==='nothing'?t('roomAiTapNothing'):tapNote?.startsWith('test:')?t(`roomAiTestProblem_${tapNote.slice(5) as TestAiProblem}`):tapNote?t(`roomAiProblem_${tapNote as AiProblem}`):testAi?t('roomAiTestTapHelp'):t('roomAiTapHelp',{left:quota&&typeof quota==='object'?quota.segmentsLeft:'…'})}</p>}
-      {(tool==='brush'||tool==='erase')&&<label>{t('vizBrushSize')}<input type="range" min={6} max={80} step={2} value={brush} aria-label={t('vizBrushSize')} onChange={event=>setBrush(Number(event.target.value))}/></label>}
-      {tool==='corners'&&cornerNote!=='set'&&<p role="status">{t('vizCornerNext',{n:corners.length+1})}</p>}
-      {cornerNote==='bad'&&<p role="alert">{t('vizCornersBad')}</p>}
-      {cornerNote==='set'&&<p role="status">{t('vizCornersSet')}</p>}
-      <div className="viz-row">
-       <button disabled={!h?.canUndo} onClick={undo} data-version={maskVersion}>{t('vizUndoArea')}</button>
-       <button disabled={!h?.canRedo} onClick={redo}>{t('vizRedoArea')}</button>
-       <button disabled={!h?.canClear} onClick={clear}>{t('vizClearArea')}</button>
-      </div>
-     </section>
-     <section className="viz-section" aria-label={t('vizStepMaterial')}>
-      <h3>{t('vizStepMaterial')}</h3>
-      <div className="viz-tools" role="group" aria-label={t('vizMaterialKind')}>
-       {(['paint','pattern','picture'] as const).map(id=><button key={id} aria-pressed={mode===id} onClick={()=>{setMode(id);setStatus(null);}}>{t(id==='paint'?'vizModePaint':id==='pattern'?'vizModePattern':'vizModePicture')}</button>)}
-      </div>
-      {mode==='paint'&&<>
-       <div className="viz-swatches" role="group" aria-label={t('vizPaintColours')}>{PAINTS.map(e=><button key={e.material.id} className="viz-swatch" aria-pressed={paint.toLowerCase()===e.material.baseColor.toLowerCase()} aria-label={surfaceMaterialName(e.material,locale)} title={surfaceMaterialName(e.material,locale)} style={{backgroundColor:e.material.baseColor}} onClick={()=>setPaint(e.material.baseColor)}/>)}</div>
-       <label className="viz-colour">{t('vizCustomColour')}<input type="color" value={paint} aria-label={t('vizCustomColour')} onChange={event=>setPaint(event.target.value)}/></label>
-      </>}
-      {mode==='pattern'&&<>
-       <button className="viz-upload" onClick={()=>patternInput.current?.click()}>{t('vizPatternUpload')}</button>
-       <input ref={patternInput} className="viz-file" type="file" accept="image/*" tabIndex={-1} aria-hidden="true" onChange={event=>{const f=event.target.files?.[0];if(f)void loadPattern(t('vizPatternYours'),'uploaded sample',Promise.resolve(f));event.target.value='';}}/>
-       <p className="viz-subhead">{t('vizPatternFinishes')}</p>
-       <div className="viz-finishes">{FINISHES.map(f=>{const entry=[...surfaceLibrary,...surfaceTextureLibrary].find(e=>e.material.id===f.id)!,name=surfaceMaterialName(entry.material,locale);return <button key={f.id} aria-pressed={pattern?.name===name} onClick={()=>{void loadPattern(name,surfaceMaterialName(entry.material,'en'),finishBlob(f.file));}}><span className="viz-chip" style={{backgroundColor:entry.material.baseColor}} aria-hidden="true"/>{name}</button>;})}</div>
-       {patternNote==='loading'&&<p role="status">{t('vizPatternLoading')}</p>}
-       {patternNote&&patternNote!=='loading'&&<p role="alert">{t('vizMaterialFailed')} {t(`vizPhoto_${patternNote}`)}</p>}
-       {pattern&&!patternNote&&<div className="viz-material-chosen"><span className="viz-material-thumb"><PixelCanvas pixels={pattern.pixels} label={t('vizPatternChosen',{name:pattern.name})} testId="viz-pattern-thumb"/></span><p role="status">{t('vizPatternChosen',{name:pattern.name})}</p></div>}
-       <label>{t('vizPatternSize')}<input type="range" min={24} max={480} step={8} value={patternSize} aria-label={t('vizPatternSize')} onChange={event=>setPatternSize(Number(event.target.value))}/></label>
+     {tool==='ai-tap'&&(roomAi||testAi)&&<p role="status" data-testid="ai-tap-note">{tapNote==='busy'?t('roomAiTapping'):tapNote==='added'?t('roomAiTapAdded'):tapNote==='nothing'?t('roomAiTapNothing'):tapNote?.startsWith('test:')?t(`roomAiTestProblem_${tapNote.slice(5) as TestAiProblem}`):tapNote?t(`roomAiProblem_${tapNote as AiProblem}`):testAi?t('roomAiTestTapHelp'):t('roomAiTapHelp',{left:quota&&typeof quota==='object'?quota.segmentsLeft:'…'})}</p>}
+     {(tool==='brush'||tool==='erase')&&<label>{t('vizBrushSize')}<input type="range" min={6} max={80} step={2} value={brush} aria-label={t('vizBrushSize')} onChange={event=>setBrush(Number(event.target.value))}/></label>}
+     {tool==='corners'&&cornerNote!=='set'&&<p role="status">{t('vizCornerNext',{n:corners.length+1})}</p>}
+     {cornerNote==='bad'&&<p role="alert">{t('vizCornersBad')}</p>}
+     {cornerNote==='set'&&<p role="status">{t('vizCornersSet')}</p>}
+     <div className="viz-row viz-row-small">
+      <button disabled={!h?.canUndo} onClick={undo} data-version={maskVersion}>{t('vizUndoArea')}</button>
+      <button disabled={!h?.canRedo} onClick={redo}>{t('vizRedoArea')}</button>
+      <button disabled={!h?.canClear} onClick={clear}>{t('vizClearArea')}</button>
+     </div>
+     <details className="viz-tips"><summary>{t('vizTips')}</summary><p>{t('vizZoomHelp')}</p></details>
+    </section>}
+    {photo&&step==='material'&&<section className="viz-section" aria-label={t('vizStepMaterial')}>
+     <div className="viz-tools viz-kinds" role="group" aria-label={t('vizMaterialKind')}>
+      {(['paint','pattern','picture'] as const).map(id=><button key={id} aria-pressed={mode===id} onClick={()=>{setMode(id);setStatus(null);}}>{t(id==='paint'?'vizModePaint':id==='pattern'?'vizModePattern':'vizModePicture')}</button>)}
+     </div>
+     {mode==='paint'&&<>
+      <div className="viz-swatches" role="group" aria-label={t('vizPaintColours')}>{PAINTS.map(e=><button key={e.material.id} className="viz-swatch" aria-pressed={paint.toLowerCase()===e.material.baseColor.toLowerCase()} aria-label={surfaceMaterialName(e.material,locale)} title={surfaceMaterialName(e.material,locale)} style={{backgroundColor:e.material.baseColor}} onClick={()=>setPaint(e.material.baseColor)}/>)}</div>
+      <label className="viz-colour">{t('vizCustomColour')}<input type="color" value={paint} aria-label={t('vizCustomColour')} onChange={event=>setPaint(event.target.value)}/></label>
+     </>}
+     {mode==='pattern'&&<>
+      <button className="viz-upload" onClick={()=>patternInput.current?.click()}><Icon name="photo"/>{t('vizPatternUpload')}</button>
+      <input ref={patternInput} className="viz-file" type="file" accept="image/*" tabIndex={-1} aria-hidden="true" onChange={event=>{const f=event.target.files?.[0];if(f)void loadPattern(t('vizPatternYours'),'uploaded sample',Promise.resolve(f));event.target.value='';}}/>
+      {patternNote==='loading'&&<p role="status">{t('vizPatternLoading')}</p>}
+      {patternNote&&patternNote!=='loading'&&<p role="alert">{t('vizMaterialFailed')} {t(`vizPhoto_${patternNote}`)}</p>}
+      {pattern&&!patternNote&&<div className="viz-material-chosen"><span className="viz-material-thumb"><PixelCanvas pixels={pattern.pixels} label={t('vizPatternChosen',{name:pattern.name})} testId="viz-pattern-thumb"/></span><p role="status">{t('vizPatternChosen',{name:pattern.name})}</p></div>}
+      <p className="viz-subhead">{t('vizPatternFinishes')}</p>
+      <div className="viz-finishes">{FINISHES.map(f=>{const entry=[...surfaceLibrary,...surfaceTextureLibrary].find(e=>e.material.id===f.id)!,name=surfaceMaterialName(entry.material,locale);return <button key={f.id} aria-pressed={pattern?.name===name} onClick={()=>{void loadPattern(name,surfaceMaterialName(entry.material,'en'),finishBlob(f.file));}}><span className="viz-chip" style={{backgroundColor:entry.material.baseColor}} aria-hidden="true"/>{name}</button>;})}</div>
+      <label>{t('vizPatternSize')}<input type="range" min={24} max={480} step={8} value={patternSize} aria-label={t('vizPatternSize')} onChange={event=>setPatternSize(Number(event.target.value))}/></label>
+      <details className="viz-more"><summary>{t('vizMoreOptions')}</summary>
        <label className="ai-check"><input type="checkbox" checked={turn} onChange={event=>setTurn(event.target.checked)}/>{t('vizPatternTurn')}</label>
        <label className="ai-check"><input type="checkbox" checked={grout} onChange={event=>setGrout(event.target.checked)}/>{t('vizGrout')}</label>
        {grout&&<label className="viz-colour">{t('vizGroutColour')}<input type="color" value={groutColour} aria-label={t('vizGroutColour')} onChange={event=>setGroutColour(event.target.value)}/></label>}
-      </>}
-      {mode==='picture'&&<>
-       <button className="viz-upload" onClick={()=>pictureInput.current?.click()}>{t('vizPictureUpload')}</button>
-       <input ref={pictureInput} className="viz-file" type="file" accept="image/*" tabIndex={-1} aria-hidden="true" onChange={event=>{void loadPicture(event.target.files?.[0]);event.target.value='';}}/>
-       {pictureNote&&<p role="alert">{t('vizMaterialFailed')} {t(`vizPhoto_${pictureNote}`)}</p>}
-       {picture&&!pictureNote&&<div className="viz-material-chosen"><span className="viz-material-thumb"><PixelCanvas pixels={picture} label={t('vizPictureReady')} testId="viz-picture-thumb"/></span><p role="status">{t('vizPictureReady')}</p></div>}
-       {!h?.plane()&&<><p className="structure-note">{t('vizNeedCorners')}</p><button onClick={startCorners}>{t('vizCornersNow')}</button></>}
-      </>}
-      <button className="primary-button" disabled={busy} onClick={()=>{void show();}}>{t('vizShow')}</button>
-      {status&&<p role={status.key==='vizRenderFailed'||status.key==='vizKeepFull'||status.key.startsWith('vizNeed')?'alert':'status'}>{status.key==='vizRendered'?t('vizRendered',{ms:status.ms}):t(status.key)}</p>}
-      {status?.key==='vizNeedCorners'&&<button onClick={startCorners}>{t('vizCornersNow')}</button>}
-      {testAi&&<div className="viz-ai" data-testid="viz-ai-test">
-       <h4>{t('roomAiTitle')}<span className="viz-ai-test-badge">{t('roomAiTestTitle')}</span></h4>
-       <p>{t('roomAiTestIntro')}</p>
+      </details>
+     </>}
+     {mode==='picture'&&<>
+      <button className="viz-upload" onClick={()=>pictureInput.current?.click()}><Icon name="photo"/>{t('vizPictureUpload')}</button>
+      <input ref={pictureInput} className="viz-file" type="file" accept="image/*" tabIndex={-1} aria-hidden="true" onChange={event=>{void loadPicture(event.target.files?.[0]);event.target.value='';}}/>
+      {pictureNote&&<p role="alert">{t('vizMaterialFailed')} {t(`vizPhoto_${pictureNote}`)}</p>}
+      {picture&&!pictureNote&&<div className="viz-material-chosen"><span className="viz-material-thumb"><PixelCanvas pixels={picture} label={t('vizPictureReady')} testId="viz-picture-thumb"/></span><p role="status">{t('vizPictureReady')}</p></div>}
+      {!h?.plane()&&<><p className="structure-note">{t('vizNeedCorners')}</p><button onClick={startCorners}>{t('vizCornersNow')}</button></>}
+     </>}
+     <div className="viz-next"><button className="primary-button" disabled={busy} onClick={()=>{void show();}}>{t('vizShow')}</button></div>
+     {status&&<p role={status.key==='vizRenderFailed'||status.key==='vizKeepFull'||status.key.startsWith('vizNeed')?'alert':'status'}>{status.key==='vizRendered'?t('vizRendered',{ms:status.ms}):t(status.key)}</p>}
+     {status?.key==='vizNeedCorners'&&<button onClick={startCorners}>{t('vizCornersNow')}</button>}
+     {status?.key==='vizNeedArea'&&<button onClick={()=>goStep('area')}>{t('vizGoArea')}</button>}
+     {testAi&&<div className="viz-ai" data-testid="viz-ai-test">
+      <h4>{t('roomAiTitle')}<span className="viz-ai-test-badge">{t('roomAiTestTitle')}</span></h4>
+      <p>{t('roomAiTestIntro')}</p>
+      <label>{t('roomAiSurface')}<select value={surface} aria-label={t('roomAiSurface')} onChange={event=>setSurface(event.target.value as 'wall'|'floor'|'other')}>{(['wall','floor','other'] as const).map(id=><option key={id} value={id}>{t(`roomAiSurface_${id}`)}</option>)}</select></label>
+      <DetailsBox locale={locale} note={note} onChange={setNote}/>
+      <button className="primary-button" disabled={testBusy} onClick={()=>withTestAccess(()=>{void makeTestAi();})}>{t('roomAiTestMake')}</button>
+      {testBusy&&<button onClick={cancelTestAi}>{t('roomAiTestCancel')}</button>}
+      {testNote&&<p role={testNote.kind==='problem'?'alert':'status'} data-testid="ai-test-note">{testNote.kind==='phase'?testNote.phase==='uploading'?t('roomAiTestPhase_uploading',{percent:testNote.percent??0}):t(`roomAiTestPhase_${testNote.phase}`):testNote.kind==='done'?t(testNote.kept?'roomAiTestDone':'roomAiTestDoneNotKept'):testNote.kind==='cancelled'?t('roomAiTestCancelled'):testNote.kind==='forgotten'?t('roomAiTestForgotten'):t(`roomAiTestProblem_${testNote.code}`)}</p>}
+      {testNote?.kind==='phase'&&testNote.phase==='uploading'&&<progress className="viz-ai-progress" max={100} value={testNote.percent??0} aria-label={t('roomAiTestPhase_uploading',{percent:testNote.percent??0})}/>}
+      {testCode&&!testBusy&&<button onClick={forgetTestCode}>{t('roomAiTestForget')}</button>}
+     </div>}
+     {cloud&&!testAi&&<div className="viz-ai" data-testid="viz-ai">
+      <h4>{t('roomAiTitle')}</h4>
+      {!userId?<p className="structure-note">{t('roomAiSignIn')}</p>:!roomAi||quota==='loading'?<p role="status">{t('roomAiChecking')}</p>:<>
+       <p>{t('roomAiIntro')}</p>
+       {quota==='failed'||quota===null?<p role="status">{t('roomAiQuotaFailed')}</p>:quota.paused?<p role="status" className="viz-ai-quota">{t('roomAiPaused')}</p>:<p className="viz-ai-quota" data-testid="ai-quota">{t('roomAiLeft',{left:quota.previewsLeft,total:quota.previewsPerMonth})}</p>}
        <label>{t('roomAiSurface')}<select value={surface} aria-label={t('roomAiSurface')} onChange={event=>setSurface(event.target.value as 'wall'|'floor'|'other')}>{(['wall','floor','other'] as const).map(id=><option key={id} value={id}>{t(`roomAiSurface_${id}`)}</option>)}</select></label>
-       <DetailsBox locale={locale} note={note} onChange={setNote}/>
-       <button className="primary-button" disabled={testBusy} onClick={()=>withTestAccess(()=>{void makeTestAi();})}>{t('roomAiTestMake')}</button>
-       {testBusy&&<button onClick={cancelTestAi}>{t('roomAiTestCancel')}</button>}
-       {testNote&&<p role={testNote.kind==='problem'?'alert':'status'} data-testid="ai-test-note">{testNote.kind==='phase'?testNote.phase==='uploading'?t('roomAiTestPhase_uploading',{percent:testNote.percent??0}):t(`roomAiTestPhase_${testNote.phase}`):testNote.kind==='done'?t(testNote.kept?'roomAiTestDone':'roomAiTestDoneNotKept'):testNote.kind==='cancelled'?t('roomAiTestCancelled'):testNote.kind==='forgotten'?t('roomAiTestForgotten'):t(`roomAiTestProblem_${testNote.code}`)}</p>}
-       {testNote?.kind==='phase'&&testNote.phase==='uploading'&&<progress className="viz-ai-progress" max={100} value={testNote.percent??0} aria-label={t('roomAiTestPhase_uploading',{percent:testNote.percent??0})}/>}
-       {testCode&&!testBusy&&<button onClick={forgetTestCode}>{t('roomAiTestForget')}</button>}
-      </div>}
-      {cloud&&!testAi&&<div className="viz-ai" data-testid="viz-ai">
-       <h4>{t('roomAiTitle')}</h4>
-       {!userId?<p className="structure-note">{t('roomAiSignIn')}</p>:!roomAi||quota==='loading'?<p role="status">{t('roomAiChecking')}</p>:<>
-        <p>{t('roomAiIntro')}</p>
-        {quota==='failed'||quota===null?<p role="status">{t('roomAiQuotaFailed')}</p>:quota.paused?<p role="status" className="viz-ai-quota">{t('roomAiPaused')}</p>:<p className="viz-ai-quota" data-testid="ai-quota">{t('roomAiLeft',{left:quota.previewsLeft,total:quota.previewsPerMonth})}</p>}
-        <label>{t('roomAiSurface')}<select value={surface} aria-label={t('roomAiSurface')} onChange={event=>setSurface(event.target.value as 'wall'|'floor'|'other')}>{(['wall','floor','other'] as const).map(id=><option key={id} value={id}>{t(`roomAiSurface_${id}`)}</option>)}</select></label>
-        <button className="primary-button" disabled={aiBusy||typeof quota==='object'&&quota!==null&&(quota.paused||quota.previewsLeft<1)} onClick={()=>withConsent(()=>{void makeAi(false);})}>{t('roomAiMake')}</button>
-        {aiNote?.kind==='problem'&&aiNote.again&&<button disabled={aiBusy} onClick={()=>{void makeAi(true);}}>{t(aiNote.code==='TIMEOUT'?'roomAiKeepWaiting':'roomAiTryAgain')}</button>}
-        {aiNote&&<p role={aiNote.kind==='problem'?'alert':'status'} data-testid="ai-note">{aiNote.kind==='phase'?t(`roomAiPhase_${aiNote.phase}`):aiNote.kind==='done'?t(aiNote.kept?'roomAiDone':'roomAiDoneNotKept'):aiNote.kind==='resuming'?t('roomAiResuming'):aiNote.kind==='other-photo'?t('roomAiPendingOther'):t(`roomAiProblem_${aiNote.code}`)}</p>}
-       </>}
-      </div>}
-     </section>
-     {result&&<section className="viz-section" aria-label={t('vizStepResult')}>
-      <h3>{t('vizStepResult')}</h3>
-      <div className="viz-row">
-       <button className="primary-button" disabled={saveState==='busy'} onClick={()=>{void save(false);}}><Icon name="export"/>{t('vizSave')}</button>
-       {shareable&&<button disabled={saveState==='busy'} onClick={()=>{void save(true);}}>{t('vizShare')}</button>}
-      </div>
-      {saveState&&saveState!=='busy'&&<p role={saveState==='failed'?'alert':'status'}>{t(`vizSave_${saveState}`)}</p>}
+       <button className="primary-button" disabled={aiBusy||typeof quota==='object'&&quota!==null&&(quota.paused||quota.previewsLeft<1)} onClick={()=>withConsent(()=>{void makeAi(false);})}>{t('roomAiMake')}</button>
+       {aiNote?.kind==='problem'&&aiNote.again&&<button disabled={aiBusy} onClick={()=>{void makeAi(true);}}>{t(aiNote.code==='TIMEOUT'?'roomAiKeepWaiting':'roomAiTryAgain')}</button>}
+       {aiNote&&<p role={aiNote.kind==='problem'?'alert':'status'} data-testid="ai-note">{aiNote.kind==='phase'?t(`roomAiPhase_${aiNote.phase}`):aiNote.kind==='done'?t(aiNote.kept?'roomAiDone':'roomAiDoneNotKept'):aiNote.kind==='resuming'?t('roomAiResuming'):aiNote.kind==='other-photo'?t('roomAiPendingOther'):t(`roomAiProblem_${aiNote.code}`)}</p>}
+      </>}
+     </div>}
+    </section>}
+    {photo&&step==='result'&&<section className="viz-section" aria-label={t('vizStepResult')}>
+     {status&&<p role={status.key==='vizRenderFailed'||status.key==='vizKeepFull'||status.key.startsWith('vizNeed')?'alert':'status'}>{status.key==='vizRendered'?t('vizRendered',{ms:status.ms}):t(status.key)}</p>}
+     {testAi&&testNote&&<p role={testNote.kind==='problem'?'alert':'status'} data-testid="ai-test-note">{testNote.kind==='phase'?testNote.phase==='uploading'?t('roomAiTestPhase_uploading',{percent:testNote.percent??0}):t(`roomAiTestPhase_${testNote.phase}`):testNote.kind==='done'?t(testNote.kept?'roomAiTestDone':'roomAiTestDoneNotKept'):testNote.kind==='cancelled'?t('roomAiTestCancelled'):testNote.kind==='forgotten'?t('roomAiTestForgotten'):t(`roomAiTestProblem_${testNote.code}`)}</p>}
+     {cloud&&!testAi&&aiNote&&<p role={aiNote.kind==='problem'?'alert':'status'} data-testid="ai-note">{aiNote.kind==='phase'?t(`roomAiPhase_${aiNote.phase}`):aiNote.kind==='done'?t(aiNote.kept?'roomAiDone':'roomAiDoneNotKept'):aiNote.kind==='resuming'?t('roomAiResuming'):aiNote.kind==='other-photo'?t('roomAiPendingOther'):t(`roomAiProblem_${aiNote.code}`)}</p>}
+     <div className="viz-view" role="group" aria-label={t('vizView')}>
+      <button aria-pressed={stage==='result'} disabled={!result} onClick={()=>setStage('result')}>{t('vizViewResult')}</button>
+      <button aria-pressed={stage==='compare'} disabled={variants.length<2} onClick={()=>setStage('compare')}>{t('vizViewCompare')}</button>
+     </div>
+     {result&&<div className="viz-row">
+      <button className="primary-button" disabled={saveState==='busy'} onClick={()=>{void save(false);}}><Icon name="export"/>{t('vizSave')}</button>
+      {shareable&&<button disabled={saveState==='busy'} onClick={()=>{void save(true);}}>{t('vizShare')}</button>}
+     </div>}
+     {saveState&&saveState!=='busy'&&<p role={saveState==='failed'?'alert':'status'}>{t(`vizSave_${saveState}`)}</p>}
+     {result&&<div className="viz-keep">
       <label>{t('vizOptionName')}<input type="text" maxLength={24} value={optionName} placeholder={nextLetter(variants,t('vizOption'))} aria-label={t('vizOptionName')} onChange={event=>setOptionName(event.target.value)}/></label>
       <button disabled={variants.length>=MAX_VARIANTS} onClick={()=>{void keep();}}>{t('vizKeep')}</button>
-      {variants.length>0&&<>
-       <p className="viz-subhead">{t('vizKept',{count:variants.length})}</p>
-       <ul className="viz-variants">{variants.map(v=><li key={v.id}><img src={v.url} alt="" width={64} height={44}/><span>{v.label}</span><button className="icon-button" aria-label={t('vizDeleteOption',{label:v.label})} onClick={()=>remove(v.id)}><Icon name="close"/></button></li>)}</ul>
-      </>}
-      {sessionNote&&<p role={sessionNote==='saved'?'status':'alert'} data-testid="viz-session-note">{t(sessionNote==='saved'?'vizSessionSaved':`vizSession_${sessionNote}`)}</p>}
-      {variants.length>=2?<div className="viz-pair">
-       <label>{t('vizCompareFirst')}<select value={pairA} aria-label={t('vizCompareFirst')} onChange={event=>{setPairA(event.target.value);setStage('compare');}}>{variants.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
-       <label>{t('vizCompareSecond')}<select value={pairB} aria-label={t('vizCompareSecond')} onChange={event=>{setPairB(event.target.value);setStage('compare');}}>{variants.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
-      </div>:<p className="structure-note">{t('vizCompareNeedTwo')}</p>}
-     </section>}
-    </>}
+     </div>}
+     {variants.length>0&&<>
+      <p className="viz-subhead">{t('vizKept',{count:variants.length})}</p>
+      <ul className="viz-variants">{variants.map(v=><li key={v.id}><img src={v.url} alt="" width={64} height={44}/><span>{v.label}</span><button className="icon-button" aria-label={t('vizDeleteOption',{label:v.label})} onClick={()=>remove(v.id)}><Icon name="close"/></button></li>)}</ul>
+     </>}
+     {sessionNote&&<p role={sessionNote==='saved'?'status':'alert'} data-testid="viz-session-note">{t(sessionNote==='saved'?'vizSessionSaved':`vizSession_${sessionNote}`)}</p>}
+     {variants.length>=2?<div className="viz-pair">
+      <label>{t('vizCompareFirst')}<select value={pairA} aria-label={t('vizCompareFirst')} onChange={event=>{setPairA(event.target.value);setStage('compare');}}>{variants.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
+      <label>{t('vizCompareSecond')}<select value={pairB} aria-label={t('vizCompareSecond')} onChange={event=>{setPairB(event.target.value);setStage('compare');}}>{variants.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
+     </div>:<p className="structure-note">{t('vizCompareNeedTwo')}</p>}
+     <div className="viz-row viz-row-small">
+      <button onClick={()=>goStep('material')}>{t('vizTryAnother')}</button>
+      <button onClick={()=>goStep('area')}>{t('vizChangeArea')}</button>
+     </div>
+    </section>}
+    {photo&&step==='area'&&<>{status&&<p role={status.key==='vizRenderFailed'||status.key==='vizKeepFull'||status.key.startsWith('vizNeed')?'alert':'status'}>{status.key==='vizRendered'?t('vizRendered',{ms:status.ms}):t(status.key)}</p>}<div className="viz-next"><button className="primary-button" onClick={toMaterial}>{t('vizNextMaterial')}</button></div></>}
+    <p className="viz-note">{t('vizPreviewNote')}</p>
    </div>
   </div>
   {consent&&testAi&&<AiConsent locale={locale} mode="test" onAgree={()=>{giveTestConsent();const run=consent;setConsent(null);run();}} onCancel={()=>setConsent(null)}/>}

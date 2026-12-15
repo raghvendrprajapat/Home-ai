@@ -76,7 +76,9 @@ async function visualizer(page:Page,api:FakeApi,viewport:{width:number;height:nu
  const chooser=page.waitForEvent('filechooser');await page.getByRole('region',{name:'Room photo',exact:true}).getByRole('button',{name:'Choose room photo',exact:true}).click();
  await (await chooser).setFiles({name:'room.png',mimeType:'image/png',buffer:await picture(page,'room')});
  const view=page.getByRole('dialog',{name:'Room photo'});await expect(view.getByTestId('viz-mask')).toBeVisible();
+ await view.getByRole('button',{name:'Material',exact:true}).click();
  await expect(view.getByTestId('viz-ai-test')).toContainText('AI test mode');
+ await view.getByRole('button',{name:'Area',exact:true}).click();
  return {view,requests};
 }
 async function brushLine(page:Page,view:Locator){
@@ -84,11 +86,13 @@ async function brushLine(page:Page,view:Locator){
  const mask=view.getByTestId('viz-mask'),box=(await mask.boundingBox())!,y=box.y+box.height*.5;
  await page.mouse.move(box.x+box.width*.2,y);await page.mouse.down();await page.mouse.move(box.x+box.width*.6,y,{steps:10});await page.mouse.up();
 }
+// D108: the view is three steps (Area, Material, Result); the AI preview sits in step 2.
+const toMaterial=(view:Locator)=>view.getByRole('button',{name:'Next: choose the material',exact:true}).click();
 
 for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['phone 412x915',{width:412,height:915}]] as const){
  test(`D92 AI test mode (${label}): code → consent → wait → AI result only inside the brushed area`,async({page})=>{
   const api=new FakeApi(await picture(page,'ai'),await picture(page,'tap')),{view,requests}=await visualizer(page,api,viewport),w=viewport.width;
-  await brushLine(page,view);
+  await brushLine(page,view);await toMaterial(view);
   await view.getByLabel('This area is',{exact:true}).selectOption('wall');
   await view.getByRole('button',{name:'Paint - mint green',exact:true}).click();
   // D107: the person's details: a quick-detail button, then their own words; both go to the AI as one note.
@@ -138,6 +142,7 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   for(const x of [150,240,330]){const p=await pixel(page,'[data-testid=viz-result]',x,200);p.slice(0,3).forEach((v,i)=>expect(Math.abs(v-AI[i]!),`x=${x}`).toBeLessThanOrEqual(3));expect(p[3]).toBe(255);}
   for(const [x,py] of [[10,10],[560,30],[590,390],[300,330],[60,200]] as const)expect(await pixel(page,'[data-testid=viz-result]',x,py)).toEqual(py>=320?[60,70,80,255]:[128,128,128,255]);
   await expect(view.getByText('AI',{exact:true})).toBeVisible();
+  await view.getByRole('button',{name:'Material',exact:true}).click();
   await expect(view.getByRole('button',{name:'Forget code',exact:true})).toBeVisible();
   await view.getByTestId('ai-test-note').scrollIntoViewIfNeeded();
   await page.screenshot({path:shot(`ai-result-${w}.png`)});
@@ -148,7 +153,7 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
 
 test('D92 a wrong AI code is explained and asked again; the right one then works',async({page})=>{
  const api=new FakeApi(await picture(page,'ai'),await picture(page,'tap')),{view}=await visualizer(page,api,{width:412,height:915});
- await brushLine(page,view);
+ await brushLine(page,view);await toMaterial(view);
  await view.getByRole('button',{name:'Make AI preview',exact:true}).click();
  await view.getByTestId('ai-code').getByLabel('Private AI code',{exact:true}).fill('wrong-code-123');
  await view.getByTestId('ai-code').getByRole('button',{name:'Use this code',exact:true}).click();
@@ -167,7 +172,7 @@ test('D92 a wrong AI code is explained and asked again; the right one then works
 test('D92 Cancel stops the wait; nothing is retried',async({page})=>{
  const api=new FakeApi(await picture(page,'ai'),await picture(page,'tap')),{view}=await visualizer(page,api,{width:1280,height:800});
  await page.evaluate(code=>{localStorage.setItem('gharplan.roomAi.testCode',code);localStorage.setItem('gharplan.roomAi.testConsent.v1',new Date().toISOString());},CODE);
- await brushLine(page,view);
+ await brushLine(page,view);await toMaterial(view);
  api.hold();
  await view.getByRole('button',{name:'Make AI preview',exact:true}).click();
  await expect(view.getByTestId('ai-code')).toHaveCount(0);

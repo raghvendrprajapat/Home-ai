@@ -921,6 +921,28 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .viz-material-chosen p { margin:0; }
 .viz-material-thumb { position:relative; flex:none; width:64px; height:64px; border-radius:8px; overflow:hidden; border:1px solid #d5ddd6; background:#eee; }
 .viz-material-thumb .viz-canvas { object-fit:cover; }
+/* D108: one step at a time. Step tabs on top, the step's controls, and its main button kept in view at the bottom. */
+.viz-stage { position:relative; }
+.viz-steps { position:sticky; top:-12px; z-index:3; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin:-12px -16px 8px; padding:8px 12px; background:#fff; border-bottom:1px solid #e4e9e2; }
+.viz-steps .viz-step { justify-content:center; gap:6px; min-height:44px; padding:4px 6px; font-size:14px; font-weight:600; border-radius:10px; border:1px solid #d5ddd6; background:#fbfcf9; color:#4a5e51; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.viz-steps .viz-step[aria-current=step] { background:#34563f; border-color:#34563f; color:#fff; }
+.viz-steps .viz-step:disabled { opacity:.5; }
+.viz-step-num { display:inline-flex; align-items:center; justify-content:center; flex:none; width:22px; height:22px; border-radius:50%; background:#e4ece5; color:#34563f; font-size:12px; }
+.viz-step[aria-current=step] .viz-step-num { background:#fff; }
+.viz-lead { font-size:14px !important; color:#283e34; }
+.viz-next { position:sticky; bottom:-24px; z-index:2; margin:12px -16px 0; padding:8px 16px 12px; background:linear-gradient(#fff0,#fff 30%); }
+.viz-next .primary-button { width:100%; min-height:52px; margin-top:0; font-size:16px; }
+.viz-tools.viz-kinds { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.viz-kinds button { justify-content:center; min-height:52px; padding:4px 6px; font-size:14px; line-height:1.2; text-align:center; white-space:normal; }
+.viz-controls .viz-upload { min-height:56px; border-style:dashed; font-weight:600; }
+.viz-tips, .viz-more { margin-top:10px; font-size:13px; }
+.viz-tips summary, .viz-more summary { min-height:44px; display:flex; align-items:center; cursor:pointer; color:#34563f; font-weight:600; }
+.viz-row-small button { font-size:13px; padding:6px 10px; }
+.viz-keep { margin-top:8px; }
+.viz-stage .viz-zoombar { position:absolute; top:8px; right:8px; z-index:2; margin:0; padding:4px; gap:4px; border:0; border-radius:12px; background:#ffffffe6; box-shadow:0 1px 6px #0004; flex-wrap:nowrap; }
+.viz-stage .viz-zoombar button { min-height:40px; padding:4px 10px; font-size:13px; }
+.viz-stage .viz-zoombar button.viz-zoom-button { width:40px; font-size:20px; }
+@media (max-width:760px) { .viz-steps { top:-8px; margin-top:-8px; } }
 /* D107: the details box for the AI preview and its quick-detail buttons. */
 .viz-details textarea { display:block; width:100%; min-height:72px; margin-top:4px; padding:8px 10px; border:1px solid #d5ddd6; border-radius:8px; background:#fbfcf9; font:inherit; font-size:14px; resize:vertical; }
 .viz-detail-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }

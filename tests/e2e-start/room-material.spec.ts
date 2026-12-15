@@ -30,6 +30,8 @@ for (const [label, mimeType, name] of [['a JPG with its type', 'image/jpeg', 'ti
   test(`D106: ${label} is used as tiles / sunmica, shown, and changes only the chosen area`, async ({ page }) => {
     const view = await openWithRoom(page);
     await brushMiddle(page, view);
+    // D108: step 1 (Area) → step 2 (Material).
+    await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
     await view.getByRole('button', { name: 'Tiles / sunmica', exact: true }).click();
     const chooser = page.waitForEvent('filechooser');
     await view.getByRole('button', { name: 'Upload a tile, laminate or wallpaper photo', exact: true }).click();
@@ -39,6 +41,7 @@ for (const [label, mimeType, name] of [['a JPG with its type', 'image/jpeg', 'ti
     await expect(view.getByRole('alert')).toHaveCount(0);
     await view.getByRole('button', { name: 'Show result', exact: true }).click();
     await expect(view.getByTestId('viz-result')).toBeVisible();
+    await expect(view.getByRole('button', { name: 'Result', exact: true })).toHaveAttribute('aria-current', 'step');
     // Inside the area the tile colour shows (offline engine keeps the photo's light: grey 128 → shading 1, JPEG ±6);
     // outside it the photo is unchanged.
     const [r, g, b] = await centre(page);
@@ -49,6 +52,7 @@ for (const [label, mimeType, name] of [['a JPG with its type', 'image/jpeg', 'ti
 
 test('D106: a file that is not a picture is refused with a reason, and so is a broken photo', async ({ page }) => {
   const view = await openWithRoom(page);
+  await view.getByRole('button', { name: 'Material', exact: true }).click();
   await view.getByRole('button', { name: 'Tiles / sunmica', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
   await view.getByRole('button', { name: 'Upload a tile, laminate or wallpaper photo', exact: true }).click();
@@ -62,6 +66,7 @@ test('D106: a file that is not a picture is refused with a reason, and so is a b
 
 test('D106: a painting photo shows, and "Tap the 4 corners now" opens the corner tool', async ({ page }) => {
   const view = await openWithRoom(page);
+  await view.getByRole('button', { name: 'Material', exact: true }).click();
   await view.getByRole('button', { name: 'Painting / frame', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
   await view.getByRole('button', { name: 'Upload a painting or wall-art photo', exact: true }).click();
@@ -69,6 +74,8 @@ test('D106: a painting photo shows, and "Tap the 4 corners now" opens the corner
   await expect(view.getByTestId('viz-picture-thumb')).toBeVisible();
   await expect(view.getByText('Painting chosen.', { exact: true })).toBeVisible();
   await view.getByRole('button', { name: 'Tap the 4 corners now', exact: true }).click();
+  // The corners are marked on the photo, so the view goes back to step 1 (Area).
+  await expect(view.getByRole('button', { name: 'Area', exact: true })).toHaveAttribute('aria-current', 'step');
   await expect(view.getByRole('button', { name: '4 corners', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(view.getByText('Tap corner 1 of 4.', { exact: true })).toBeVisible();
 });

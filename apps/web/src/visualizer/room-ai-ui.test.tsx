@@ -27,23 +27,29 @@ const open=async(cloud:CloudSession|null,locale:'en'|'hi'='en')=>{
  fireEvent.change(document.querySelector('input.viz-file')!,{target:{files:[new File([new Uint8Array(64)],'room.jpg',{type:'image/jpeg'})]}});
  return screen.findByRole('dialog',{name:locale==='hi'?'कमरे की फ़ोटो':'Room photo'});
 };
+/** D108: the AI preview sits in step 2 (Material); Tap to select stays a step-1 (Area) tool. */
+const step=async(name:'Material'|'Area'|'सामग्री')=>fireEvent.click(await screen.findByRole('button',{name}));
 
 it('without cloud set up there are no AI controls at all',async()=>{
- const view=await open(null);await screen.findByRole('button',{name:'Show result'});
- expect(view.querySelector('[data-testid=viz-ai]')).toBeNull();
+ const view=await open(null);await screen.findByRole('button',{name:'Next: choose the material'});
  expect(screen.queryByRole('button',{name:'Tap to select (AI)'})).toBeNull();
+ await step('Material');await screen.findByRole('button',{name:'Show result'});
+ expect(view.querySelector('[data-testid=viz-ai]')).toBeNull();
 });
 it('signed out: the AI controls only explain how to get previews',async()=>{
  const {cloud,roomAi}=await session(null);await open(cloud);
+ await screen.findByRole('button',{name:'Next: choose the material'});
+ expect(screen.queryByRole('button',{name:'Tap to select (AI)'})).toBeNull();
+ await step('Material');
  expect(await screen.findByText('Sign in under Project → Cloud saving to get free AI previews every month.')).toBeTruthy();
  expect(screen.queryByRole('button',{name:'Make AI preview (uses 1)'})).toBeNull();
- expect(screen.queryByRole('button',{name:'Tap to select (AI)'})).toBeNull();
  expect(roomAi.quota).not.toHaveBeenCalled();
 });
 it('signed in: previews left, consent before the first use (Not now keeps it unsaved), then the normal area check',async()=>{
  const {cloud,roomAi}=await session(USER);await open(cloud);
+ expect(await screen.findByRole('button',{name:'Tap to select (AI)'})).toBeTruthy();
+ await step('Material');
  expect((await screen.findByTestId('ai-quota')).textContent).toBe('AI previews left this month: 2 of 3');
- expect(screen.getByRole('button',{name:'Tap to select (AI)'})).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'Make AI preview (uses 1)'}));
  const consent=screen.getByTestId('ai-consent');
  expect(consent.getAttribute('role')).toBe('dialog');
@@ -61,24 +67,25 @@ it('signed in: previews left, consent before the first use (Not now keeps it uns
  expect(screen.getByRole('alert').textContent).toBe('Choose an area on the photo first.');
  expect(roomAi.reserve).not.toHaveBeenCalled();
  // Consent is asked once per account on this device.
+ await step('Area');
  fireEvent.click(screen.getByRole('button',{name:'Tap to select (AI)'}));
  expect(screen.queryByTestId('ai-consent')).toBeNull();
  expect(screen.getByTestId('ai-tap-note').textContent).toBe('Tap a wall, floor or object; AI adds it to the area. Taps left today: 20.');
 });
 it('Escape closes the consent, not the visualizer',async()=>{
- const {cloud}=await session(USER);const view=await open(cloud);await screen.findByTestId('ai-quota');
- fireEvent.click(screen.getByRole('button',{name:'Tap to select (AI)'}));
+ const {cloud}=await session(USER);const view=await open(cloud);
+ fireEvent.click(await screen.findByRole('button',{name:'Tap to select (AI)'}));
  expect(screen.getByTestId('ai-consent')).toBeTruthy();
  fireEvent(view,new Event('cancel',{cancelable:true}));
  expect(screen.queryByTestId('ai-consent')).toBeNull();
  expect(screen.getByRole('dialog',{name:'Room photo'})).toBeTruthy();
 });
 it('the monthly cap shows "paused" and the button is off; used-up previews switch it off too; Hindi text',async()=>{
- const paused=await session(USER,{paused:true});await open(paused.cloud);
+ const paused=await session(USER,{paused:true});await open(paused.cloud);await step('Material');
  expect((await screen.findByText('AI is paused for this month. The offline preview still works.'))).toBeTruthy();
  expect((screen.getByRole('button',{name:'Make AI preview (uses 1)'}) as HTMLButtonElement).disabled).toBe(true);
  cleanup();
- const used=await session(USER,{previewsLeft:0});await open(used.cloud,'hi');
+ const used=await session(USER,{previewsLeft:0});await open(used.cloud,'hi');await step('सामग्री');
  expect((await screen.findByTestId('ai-quota')).textContent).toBe('इस महीने बची AI झलक: 3 में से 0');
  expect((screen.getByRole('button',{name:'AI झलक बनाएँ (1 लगेगी)'}) as HTMLButtonElement).disabled).toBe(true);
 });
