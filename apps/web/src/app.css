@@ -943,6 +943,12 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .viz-stage .viz-zoombar button { min-height:40px; padding:4px 10px; font-size:13px; }
 .viz-stage .viz-zoombar button.viz-zoom-button { width:40px; font-size:20px; }
 @media (max-width:760px) { .viz-steps { top:-8px; margin-top:-8px; } }
+/* D109 layers and the area type for every change */
+.viz-target { margin-bottom:8px; font-weight:600; }
+.viz-target select { width:100%; min-height:44px; }
+.viz-layers { margin:10px 0; padding:10px 12px; border-radius:10px; background:#f3f7f1; border:1px solid #dbe5d8; }
+.viz-layers p { margin:0 0 6px; font-size:13px; }
+.viz-layers button { min-height:44px; }
 /* D107: the details box for the AI preview and its quick-detail buttons. */
 .viz-details textarea { display:block; width:100%; min-height:72px; margin-top:4px; padding:8px 10px; border:1px solid #d5ddd6; border-radius:8px; background:#fbfcf9; font:inherit; font-size:14px; resize:vertical; }
 .viz-detail-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
