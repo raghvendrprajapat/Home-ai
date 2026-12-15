@@ -320,3 +320,32 @@ gain for one image edit. The box is shown with the AI preview only, and says tha
 it, logs never contain it), `test-surface.test.ts`, `room-ai-test-ui.test.tsx`, and the AI test-mode browser test now
 checks the `note` field reaches the server.
 
+
+## D108: the Room Visualizer as three simple steps (2026-12-15, Claude Code builder)
+
+**Owner request:** "make this interface easy … arrange the features so the app is easy to use." At 360 px wide the
+control column under the photo was about 1600 px tall: area tools, material choice, AI, save and compare options all
+showed at once, so a first-time customer did not know what to do next.
+
+**Decision:** one task per screen, in the order the customer thinks: **1 Area → 2 Material → 3 Result**.
+- A step bar (sticky, `aria-current="step"`) under the photo; Result is enabled only once there is a result or two
+  kept options. A reopened session with kept options opens on Result.
+- **Area:** one-line help, Brush / Eraser / 4 corners (and AI tap when on), brush size, small Undo / Redo / Clear,
+  zoom help folded under "Tips". A big sticky "Next: choose the material" button; with no area it explains instead.
+- **Material:** three large choices (Paint, Tiles / sunmica, Painting / frame); for tiles: upload, thumbnail, app
+  finishes, "Tile size on the photo"; turn and grout fold under "More options". A big sticky "Show result". The AI
+  preview, its details box (D107) and the account AI card sit here, after the quick preview.
+- **Result:** before/after or compare, save/share, keep as option, kept list, then small "Try another material" and
+  "Change the area" links. The preview-only note stays at the bottom of every step.
+- Zoom buttons are an overlay on the photo, so the photo stays near the top of the phone screen.
+- Nothing in the engine, the saved session format or the AI calls changed; only layout, labels and the step state.
+
+**Bug found and fixed while testing:** the drawing layer mounts only after the stage is measured, which with the new
+layout can be one render after the photo arrives; its sizing effect did not re-run then, so a fast first touch on a
+phone could land on a default 300×150 canvas. `frameShown` is now a dependency. Before the fix 1–2 of 16 repeated
+phone runs failed; after it 32 of 32 passed.
+
+**Tests:** the unit UI tests and the browser tests (`room-photo`, `room-photo-polish`, `room-photo-ai`,
+`room-photo-ai-test-off`, `room-material`, AI test mode) now walk the steps and check the current step.
+
+**Not covered:** real phones (Low / Mid) not tested; whether customers find it easier is a judgement, not measured.

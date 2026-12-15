@@ -19,13 +19,17 @@ afterEach(()=>{cleanup();localStorage.clear();});
 const fakeAi=()=>({provider:{kind:'server' as const,render:vi.fn(async()=>{throw new TestAiError('UNEXPECTED');})},segment:vi.fn(async()=>null)}) satisfies TestAi;
 const open=async(testAi:TestAi|null,locale:'en'|'hi'='en')=>{
  render(<VisualizerView file={new File([new Uint8Array(64)],'room.jpg',{type:'image/jpeg'})} locale={locale} onClose={()=>undefined} testAi={testAi}/>);
+ // D108: the AI preview (and the details box) sits in step 2, Material; Tap to select stays a step-1 tool.
+ fireEvent.click(await screen.findByRole('button',{name:locale==='hi'?'सामग्री':'Material'}));
  await screen.findByRole('button',{name:locale==='hi'?'नतीजा देखें':'Show result'});
 };
+const toArea=()=>fireEvent.click(screen.getByRole('button',{name:'Area'}));
 
 it('flag off (no test provider): no AI test mode controls',async()=>{
  await open(null);
  expect(screen.queryByTestId('viz-ai-test')).toBeNull();
  expect(screen.queryByText('AI test mode')).toBeNull();
+ toArea();
  expect(screen.queryByRole('button',{name:'Tap to select (AI)'})).toBeNull();
 });
 it('first use: private AI code, then the test-mode consent (OpenAI + fal.ai, nothing stored by us), then the normal area check',async()=>{
@@ -56,10 +60,12 @@ it('first use: private AI code, then the test-mode consent (OpenAI + fal.ai, not
  expect(screen.getByRole('alert').textContent).toBe('Choose an area on the photo first.');
  expect(ai.provider.render).not.toHaveBeenCalled();
  // Both are asked once per device; Tap to select goes straight to its tool.
+ toArea();
  fireEvent.click(screen.getByRole('button',{name:'Tap to select (AI)'}));
  expect(screen.queryByTestId('ai-code')).toBeNull();
  expect(screen.queryByTestId('ai-consent')).toBeNull();
  expect(screen.getByTestId('ai-tap-note').textContent).toBe('Tap a wall, floor or object; AI adds it to the area.');
+ fireEvent.click(screen.getByRole('button',{name:'Material'}));
  fireEvent.click(screen.getByRole('button',{name:'Forget code'}));
  expect(localStorage.getItem('gharplan.roomAi.testCode')).toBeNull();
  expect(screen.getByTestId('ai-test-note').textContent).toBe('Your AI code was removed from this device.');

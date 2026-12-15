@@ -162,6 +162,7 @@ This file carries **every decision made so far**, including decisions made in ch
 | D105 | **Photo tool load can be recovered (2026-12-15; Claude Code builder):** a failed download of the Room Visualizer photo tool now offers Try again (downloads again) or, when the site was updated after the page opened, Reload page. See `docs/decisions/room-photo-visualizer.md`. |
 | D106 | **Tile / sunmica photos taken reliably (2026-12-15; Claude Code builder):** photos without a file type are decoded instead of refused, HEIC gets its own advice, the chosen material photo is shown, kinds renamed "Tiles / sunmica" and "Painting / frame", stale messages cleared. See `docs/decisions/room-photo-visualizer.md`. |
 | D107 | **Extra details for the AI preview (2026-12-15; Claude Code builder):** a details box (300 letters + quick-detail buttons) with the AI preview; sent as a cleaned `note` quoted inside the fixed server prompt; never logged; consent updated. See `docs/decisions/room-photo-visualizer.md`. |
+| D108 | **Room Visualizer in three steps (2026-12-15; Claude Code builder):** Area → Material → Result, one task per screen with a sticky Next button, step bar and folded tips/options; fixed a phone-only canvas sizing race found while testing. See `docs/decisions/room-photo-visualizer.md`. |
 
 
 ## 3. Which model for which job (benchmark-based, 2026-10-11)

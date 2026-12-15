@@ -42,8 +42,11 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   expect((await pixel(page,'[data-testid=viz-mask]',240,200))[3]).toBeGreaterThan(100);
   expect(await pixel(page,'[data-testid=viz-mask]',560,30)).toEqual([0,0,0,0]);
   await expect(view.getByRole('button',{name:'Undo area change',exact:true})).toBeEnabled();
+  // D108: step 1 → Next → step 2 (material) → Show result → step 3.
+  await view.getByRole('button',{name:'Next: choose the material',exact:true}).click();
   await view.getByRole('button',{name:'Paint - mint green',exact:true}).click();
   await view.getByRole('button',{name:'Show result',exact:true}).click();
+  await expect(view.getByRole('button',{name:'Result',exact:true})).toHaveAttribute('aria-current','step');
   const result=view.getByTestId('viz-result');await expect(result).toBeAttached();
   // Inside the stroke: exactly the paint colour (uniform grey light). Outside: byte-identical to the photo.
   for(const x of [150,240,330])expect(await pixel(page,'[data-testid=viz-result]',x,200)).toEqual([...MINT,255]);
@@ -56,7 +59,7 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   const moved=Number(await slider.getAttribute('aria-valuenow'));expect(moved).toBeGreaterThanOrEqual(23);expect(moved).toBeLessThanOrEqual(27);
   await view.screenshot({path:test.info().outputPath('room-photo-result.png')});
   // Ctrl+Z inside the view never reaches the drawing's Undo.
-  await view.getByRole('button',{name:'Show result',exact:true}).focus();await page.keyboard.press('Control+z');
+  await view.getByRole('button',{name:'Before / after',exact:true}).focus();await page.keyboard.press('Control+z');
   await view.getByRole('button',{name:'Close room photo',exact:true}).click();
   await expect(view).toBeHidden();await expect(panel).toBeVisible();
   await expect(page.getByTestId('editor-views')).toBeVisible();

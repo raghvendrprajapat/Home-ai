@@ -70,7 +70,10 @@ async function signedInVisualizer(page:Page,ai:FakeAi,viewport:{width:number;hei
  const chooser=page.waitForEvent('filechooser');await page.getByRole('region',{name:'Room photo',exact:true}).getByRole('button',{name:'Choose room photo',exact:true}).click();
  await (await chooser).setFiles({name:'room.png',mimeType:'image/png',buffer:await png(page,'room')});
  const view=page.getByRole('dialog',{name:'Room photo'});await expect(view.getByTestId('viz-mask')).toBeVisible();
+ // D108: the AI preview sits in step 2 (Material); the view opens on step 1 (Area).
+ await view.getByRole('button',{name:'Material',exact:true}).click();
  await expect(view.getByTestId('ai-quota')).toHaveText('AI previews left this month: 3 of 3');
+ await view.getByRole('button',{name:'Area',exact:true}).click();
  return {view,requests};
 }
 
@@ -80,6 +83,7 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   await view.getByLabel('Brush size',{exact:true}).fill('20');
   const mask=view.getByTestId('viz-mask'),box=(await mask.boundingBox())!,y=box.y+box.height*.5;
   await page.mouse.move(box.x+box.width*.2,y);await page.mouse.down();await page.mouse.move(box.x+box.width*.6,y,{steps:10});await page.mouse.up();
+  await view.getByRole('button',{name:'Next: choose the material',exact:true}).click();
   await view.getByLabel('This area is',{exact:true}).selectOption('wall');
   await view.getByRole('button',{name:'Paint - mint green',exact:true}).click();
   await view.getByRole('button',{name:'Make AI preview (uses 1)',exact:true}).click();
@@ -105,6 +109,7 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   for(const x of [150,240,330])expect(await pixel(page,'[data-testid=viz-result]',x,200)).toEqual([...AI,255]);
   for(const [x,py] of [[10,10],[560,30],[590,390],[300,330],[60,200]] as const)expect(await pixel(page,'[data-testid=viz-result]',x,py)).toEqual(py>=320?[60,70,80,255]:[128,128,128,255]);
   await expect(view.getByText('AI',{exact:true})).toBeVisible();// kept option label
+  await view.getByRole('button',{name:'Material',exact:true}).click();
   await expect(view.getByTestId('ai-quota')).toHaveText('AI previews left this month: 2 of 3');
   await expect.poll(()=>ai.removed.length).toBe(2);// the app removed the mask and the result after showing it
   await page.screenshot({path:shot(`ai-result-${viewport.width}.png`)});

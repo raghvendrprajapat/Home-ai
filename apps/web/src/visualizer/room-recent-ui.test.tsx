@@ -64,10 +64,13 @@ it('reopening a saved room photo restores its kept options and area in the visua
  // The photo, then the newest option (shown as the result) were decoded from the stored JPEG bytes.
  const decoded=vi.mocked(preparePhoto).mock.calls.map(([f])=>f);expect(decoded).toHaveLength(2);
  expect(new Uint8Array(await decoded[0]!.arrayBuffer())).toEqual(bytes(64,1));expect(new Uint8Array(await decoded[1]!.arrayBuffer())).toEqual(bytes(32,3));
+ // D108: a reopened photo with kept options opens on step 3 (Result), before / after shown.
+ expect(within(view).getByRole('button',{name:'Result'}).getAttribute('aria-current')).toBe('step');
+ expect(within(view).getByRole('button',{name:'Before / after'}).getAttribute('aria-pressed')).toBe('true');
  // The area came back (Clear is possible) but there is no undo step before it.
+ fireEvent.click(within(view).getByRole('button',{name:'Area'}));
  expect(within(view).getByRole('button',{name:'Clear area'}).hasAttribute('disabled')).toBe(false);
  expect(within(view).getByRole('button',{name:'Undo area change'}).hasAttribute('disabled')).toBe(true);
- expect(within(view).getByRole('button',{name:'Before / after'}).getAttribute('aria-pressed')).toBe('true');
  // Zoom controls: at fit, zoom out and Fit are off; zoom in is on.
  expect(within(view).getByRole('button',{name:'Zoom out'}).hasAttribute('disabled')).toBe(true);
  expect(within(view).getByRole('button',{name:'Zoom in'}).hasAttribute('disabled')).toBe(false);

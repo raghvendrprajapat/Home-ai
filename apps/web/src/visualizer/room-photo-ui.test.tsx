@@ -31,20 +31,34 @@ it('a chosen photo opens the full-screen view; its keys never reach the editor a
  try{
   render(<RoomPhotoPanel locale="en"/>);choose(photo());
   const view=await screen.findByRole('dialog',{name:'Room photo'});
-  await screen.findByRole('button',{name:'Show result'});
+  // D108: the view opens on step 1 (the area), one step on screen at a time.
+  const next=await screen.findByRole('button',{name:'Next: choose the material'});
+  expect(screen.getByRole('button',{name:'Area'}).getAttribute('aria-current')).toBe('step');
+  expect(screen.queryByRole('button',{name:'Show result'})).toBeNull();
+  expect((screen.getByRole('button',{name:'Result'}) as HTMLButtonElement).disabled).toBe(true);
   expect(view.textContent).toContain('Preview only — colours and sizes from one photo are approximate.');
-  // Nothing chosen yet: the result asks for an area instead of changing anything.
-  fireEvent.click(screen.getByRole('button',{name:'Show result'}));
+  // Nothing chosen yet: Next asks for an area instead of moving on.
+  fireEvent.click(next);
   expect(screen.getByRole('alert').textContent).toBe('Choose an area on the photo first.');
+  expect(screen.getByRole('button',{name:'Area'}).getAttribute('aria-current')).toBe('step');
   // Ctrl+Z inside the view undoes area steps only; the editor's window shortcut (drawing Undo) never hears it.
-  fireEvent.keyDown(screen.getByRole('button',{name:'Show result'}),{key:'z',ctrlKey:true});
+  fireEvent.keyDown(next,{key:'z',ctrlKey:true});
   fireEvent.keyDown(view,{key:'Escape'});
   expect(editorKeys).not.toHaveBeenCalled();
   expect(screen.getByRole('button',{name:'Undo area change'}).hasAttribute('disabled')).toBe(true);
-  // A painting needs the four corners first; D106: a button goes straight to the corner tool.
+  // The material step can still be opened from its tab; Show result there asks for the area, with a way back.
+  fireEvent.click(screen.getByRole('button',{name:'Material'}));
+  expect(screen.queryByRole('button',{name:'Undo area change'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Show result'}));
+  expect(screen.getByRole('alert').textContent).toBe('Choose an area on the photo first.');
+  fireEvent.click(screen.getByRole('button',{name:'Choose the area'}));
+  expect(screen.getByRole('button',{name:'Area'}).getAttribute('aria-current')).toBe('step');
+  fireEvent.click(screen.getByRole('button',{name:'Material'}));
+  // A painting needs the four corners first; D106: a button goes straight to the corner tool (back in step 1).
   fireEvent.click(screen.getByRole('button',{name:'Painting / frame'}));
   expect(screen.getByText('A painting or frame needs its 4 corners on the photo first.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Tap the 4 corners now'}));
+  expect(screen.getByRole('button',{name:'Area'}).getAttribute('aria-current')).toBe('step');
   expect(screen.getByRole('button',{name:'4 corners'}).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByText('Tap corner 1 of 4.')).toBeTruthy();
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Close room photo'}));await Promise.resolve();});
