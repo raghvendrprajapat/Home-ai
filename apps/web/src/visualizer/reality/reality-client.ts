@@ -49,13 +49,14 @@ export function readGuide(body:Record<string,unknown>,lang:Lang,now:number):Guid
 }
 
 const ROUND=(mm:number|undefined)=>mm===undefined?null:Math.round(mm/304.8*10)/10;
-/** What the guide step sends: confirmed changes only, with their area (sq ft, when measured) and chosen material level. */
+/** What the guide step sends: confirmed changes with their area (sq ft, when measured) and chosen material level, and what is kept as it is. */
 export function guidePayload(changes:readonly PlanChange[],room:Room,sizes:Readonly<Record<string,ChangeSize>>,tier:Tier,choices:Readonly<Record<string,string>>){
  return {
   changes:planned(changes).map(c=>{
    const area=areaOf(c,room,sizes[c.id]),alt=chosenAlternative(c,tier,choices[c.id]);
    return {id:c.id,kind:c.kind,target:c.target,existing:c.existing,desired:c.desired,areaSqFt:area.kind==='area'?Math.round(sqFt(area.mm2)):null,level:alt?.id??''};
   }),
+  keep:changes.filter(c=>c.state==='retained').map(c=>({kind:c.kind,target:c.target})),
   roomFt:{length:ROUND(room.length?.mm),width:ROUND(room.width?.mm),height:ROUND(room.height?.mm)},tier,
  };
 }

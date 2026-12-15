@@ -56,6 +56,7 @@ describe('reality client',()=>{
   list=addChange(list,'paint',()=>'p1');list=editChange(list,'p1',{state:'retained'});
   // 3048 mm = 10 ft; 3658 mm ≈ 12.0 ft; floor 3048 × 3658 = 11 149 584 mm² = 120.01 sq ft → 120.
   const room={length:{mm:3048,source:'customer' as const},width:{mm:3658,source:'customer' as const},height:null};
-  expect(guidePayload(list,room,{},'premium',{})).toEqual({changes:[{id:'f1',kind:'floor-tiles',target:'floor',existing:'',desired:'',areaSqFt:120,level:'large-vitrified'}],roomFt:{length:10,width:12,height:null},tier:'premium'});
+  // The retained paint is not a task but is sent as "keep as it is" so the guide does not change it (Part 11).
+  expect(guidePayload(list,room,{},'premium',{})).toEqual({changes:[{id:'f1',kind:'floor-tiles',target:'floor',existing:'',desired:'',areaSqFt:120,level:'large-vitrified'}],keep:[{kind:'paint',target:'wall'}],roomFt:{length:10,width:12,height:null},tier:'premium'});
  });
 });

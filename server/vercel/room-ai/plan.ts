@@ -12,7 +12,7 @@ import type { ChangeKind, GuideChange, GuideInput, Help, KnownChange, Lang, Targ
  * code, origin, rate and size checks as the other /api/room-ai calls, with its own burst window). Multipart form data:
  *   step = analyse      before, after: JPEG (long side ≤ 1536, each ≤ 1.6 MB); known: JSON [{kind, target}] (≤ 20); lang
  *   step = inspiration  photo: JPEG (same limits); lang
- *   step = guide        plan: JSON {changes:[{id, kind, target, existing, desired, areaSqFt, level}], roomFt, tier}; lang
+ *   step = guide        plan: JSON {changes:[{id, kind, target, existing, desired, areaSqFt, level}], keep:[{kind, target}], roomFt, tier}; lang
  * The prompts and the answer format are fixed here; model and token limit are fixed too. Every answer is checked and
  * cleaned before it is returned (enums, lengths, counts, no prices, no quantities, no wiring steps, help never below
  * the safety table, tasks only for the given change ids). Nothing is stored (store: false); nothing is retried.
@@ -76,7 +76,7 @@ export async function checkPlanForm(form: FormData): Promise<Lead> {
   }
   const plan = parse(textField(form, 'plan', 16_000));
   if (!plan || typeof plan !== 'object') return fail('plan');
-  const p = plan as { changes?: unknown; roomFt?: unknown; tier?: unknown };
+  const p = plan as { changes?: unknown; keep?: unknown; roomFt?: unknown; tier?: unknown };
   if (!isOne(TIERS, p.tier)) return fail('tier');
   const room = p.roomFt as { length?: unknown; width?: unknown; height?: unknown } | null;
   if (!room || typeof room !== 'object') return fail('room');
@@ -91,7 +91,9 @@ export async function checkPlanForm(form: FormData): Promise<Lead> {
     changes.push({ id: c.id, kind: c.kind, target: c.target, existing: tidy(String(c.existing ?? ''), LIMITS.short), desired: tidy(String(c.desired ?? ''), LIMITS.short), areaSqFt: area, level: tidy(String(c.level ?? ''), 40) });
   }
   if (new Set(changes.map(c => c.id)).size !== changes.length) return fail('changes');
-  return { ok: true, step, lang, input: { changes, roomFt: roomFt as GuideInput['roomFt'], tier: p.tier, lang } };
+  const keep = p.keep === undefined ? [] : p.keep;
+  if (!Array.isArray(keep) || keep.length > LIMITS.changes || !keep.every(k => !!k && typeof k === 'object' && isOne(CHANGE_KINDS, k.kind) && isOne(TARGETS, k.target))) return fail('keep');
+  return { ok: true, step, lang, input: { changes, keep: (keep as KnownChange[]).map(k => ({ kind: k.kind, target: k.target })), roomFt: roomFt as GuideInput['roomFt'], tier: p.tier, lang } };
 }
 
 /** The exact JSON body sent to the Responses API. */

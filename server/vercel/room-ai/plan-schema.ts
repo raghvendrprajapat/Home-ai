@@ -91,14 +91,16 @@ export interface GuideChange {
   /** The material level chosen, in a few fixed words, or ''. */
   readonly level: string;
 }
-export interface GuideInput { readonly changes: readonly GuideChange[]; readonly roomFt: { readonly length: number | null; readonly width: number | null; readonly height: number | null }; readonly tier: typeof TIERS[number]; readonly lang: Lang }
+export interface GuideInput { readonly changes: readonly GuideChange[]; readonly keep: readonly KnownChange[]; readonly roomFt: { readonly length: number | null; readonly width: number | null; readonly height: number | null }; readonly tier: typeof TIERS[number]; readonly lang: Lang }
 /** The prompt for the step-by-step guide. The change list is inserted as checked JSON (ids, enums, cleaned words, numbers). */
 export function guidePrompt(input: GuideInput): string {
   const room = input.roomFt, size = [room.length, room.width, room.height].every(v => v === null) ? 'The room was not measured.'
     : `Room size in feet: length ${room.length ?? 'not measured'}, width ${room.width ?? 'not measured'}, height ${room.height ?? 'not measured'}.`;
   return [
     'Write a step-by-step renovation guide that turns this real Indian room into its approved design. Write it for this room only.',
-    `The confirmed changes (JSON): ${JSON.stringify(input.changes)}.`, size, `Budget level: ${input.tier}.`,
+    `The confirmed changes (JSON): ${JSON.stringify(input.changes)}.`,
+    input.keep.length ? `The homeowner keeps these as they are; write no task that replaces, repaints or changes them: ${input.keep.map(k => `${k.kind} on ${k.target}`).join('; ')}.` : '',
+    size, `Budget level: ${input.tier}.`,
     'Order the work in phases: A = plan, measure, finalise materials, buy and protect the room; B = remove old finishes, repair and prepare surfaces, ceiling work and the electrician; C = install floors, tiles, paint, wallpaper and carpentry; D = finish, clean, place furniture and decor, inspect.',
     'Usual order: protect the room, remove and repair, ceiling and electrician, flooring and wall tiles, then paint, then carpentry finishes, then furniture and decor, then clean and inspect.',
     'Every task must name the ids of the changes it makes in changeIds. A task that belongs to no change must set general to one of measure, finalise, protect, prepare, clean, inspect; otherwise general is null.',
@@ -107,5 +109,5 @@ export function guidePrompt(input: GuideInput): string {
     'For a change of kind electrical write exactly one task that only says to call a licensed electrician, with empty materials, tools, prep and steps.',
     'For materials give names and their purpose only, never quantities. Steps are short and practical. Checklist items say how to check the task is done right. Cautions name safety points (ladders, dust, sharp edges, fumes, drying time).',
     SAFE, LANGUAGE[input.lang],
-  ].join(' ');
+  ].filter(Boolean).join(' ');
 }

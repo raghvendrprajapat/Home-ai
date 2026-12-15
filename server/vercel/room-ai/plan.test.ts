@@ -40,7 +40,7 @@ const codeOf = async (r: Response) => [r.status, (await r.json() as { code?: str
 
 const guideInput = (changes: { id: string; kind: ChangeKind }[]): GuideInput => ({
   changes: changes.map(c => ({ id: c.id, kind: c.kind, target: 'wall', existing: '', desired: '', areaSqFt: null, level: '' })),
-  roomFt: { length: null, width: null, height: null }, tier: 'balanced', lang: 'en',
+  keep: [], roomFt: { length: null, width: null, height: null }, tier: 'balanced', lang: 'en',
 });
 const rank = (h: Help) => HELPS.indexOf(h);
 
@@ -109,7 +109,7 @@ describe('checkPlanForm', () => {
         { id: 'c1', kind: 'paint', target: 'wall', existing: 'old b cream /b paint', desired: 'sage green paint', areaSqFt: 120, level: 'premium matt' },
         { id: 'c_2-B', kind: 'floor-tiles', target: 'floor', existing: 'cream paint', desired: 'sage green paint', areaSqFt: null, level: 'standard' },
       ],
-      roomFt: { length: 12.3, width: null, height: 9.6 }, tier: 'premium', lang: 'hi' } });
+      keep: [], roomFt: { length: 12.3, width: null, height: 9.6 }, tier: 'premium', lang: 'hi' } });
   });
   it('guide: 12 changes is the most allowed; a room side of exactly 100 ft is allowed', async () => {
     const twelve = Array.from({ length: 12 }, (_, i) => change({ id: `c${i}` }));
@@ -522,5 +522,22 @@ describe('regressions from the test review (builder fixes)', () => {
   it('a lang that is not en or hi is rejected, even a long one; a known list over 4000 characters is rejected', async () => {
     expect(await reason(analyseForm({ lang: 'hindi' }))).toBe('lang');
     expect(await reason(analyseForm({ known: JSON.stringify(new Array(200).fill({ kind: 'paint', target: 'wall' })) }))).toBe('known');
+  });
+});
+
+describe('items kept as they are (Part 11: a kept wardrobe must not be replaced)', () => {
+  it('keep is checked (known kinds and targets, at most 12) and named in the guide prompt; absent means none', async () => {
+    const withKeep = await lead(guideForm({}, plan({ keep: [{ kind: 'wardrobe-finish', target: 'wardrobe', extra: 'x' }] })));
+    if (withKeep.step !== 'guide') throw new Error('guide expected');
+    expect(withKeep.input.keep).toEqual([{ kind: 'wardrobe-finish', target: 'wardrobe' }]);
+    const text = (responsesBody(withKeep) as { input: { content: { text?: string }[] }[] }).input[0]!.content[0]!.text!;
+    expect(text).toContain('The homeowner keeps these as they are; write no task that replaces, repaints or changes them: wardrobe-finish on wardrobe.');
+    const none = await lead(guideForm());
+    if (none.step !== 'guide') throw new Error('guide expected');
+    expect(none.input.keep).toEqual([]);
+    expect((responsesBody(none) as { input: { content: { text?: string }[] }[] }).input[0]!.content[0]!.text!).not.toContain('keeps these as they are');
+    expect(await reason(guideForm({}, plan({ keep: [{ kind: 'roof', target: 'wall' }] })))).toBe('keep');
+    expect(await reason(guideForm({}, plan({ keep: 'wardrobe' })))).toBe('keep');
+    expect(await reason(guideForm({}, plan({ keep: new Array(13).fill({ kind: 'paint', target: 'wall' }) })))).toBe('keep');
   });
 });
