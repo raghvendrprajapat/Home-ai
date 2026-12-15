@@ -28,6 +28,7 @@ import {createRedesignAi} from './redesign-client';
 import {DesignList} from './DesignList';
 import {cropPixels,PhotoCrop,rotatePixels} from './PhotoTools';
 import {ResultFeedback} from './ResultFeedback';
+import {introSeen,RedesignIntro,rememberIntro} from './RedesignIntro';
 import {coverage,draftRequest,EditOptions,MaskPainter,PaintBar,START_DRAFT,usesMask} from './EditTools';
 import type {EditDraft,PaintTool} from './EditTools';
 import {EDIT_TOOLS} from './edit-catalogue';
@@ -108,6 +109,8 @@ export interface RedesignViewProps {
  readonly store?:DesignProjects;
  /** An existing design to open, or null for a new photo. */
  readonly projectId?:string|null;
+ /** Batch 4: show the first-run intro cards (default: only for a new design, until skipped or finished once). */
+ readonly showIntro?:boolean;
  /** Back to "My designs" (hidden when not given). */
  readonly onList?:()=>void;
  /** Replaced in unit tests (jsdom has no canvas). */
@@ -130,7 +133,7 @@ function Chips<T extends string>({name,legend,hideLegend=false,value,options,onC
  </fieldset>;
 }
 
-export function RedesignView({locale,ai,store:given,projectId=null,onList,prepare=preparePhoto,preview=pixels=>encodeResult(pixels,'image/jpeg'),decode=browserTestCodec.decode,thumb=browserThumb,save=saveVersion,canShare=canShareImages(),tap}:RedesignViewProps){
+export function RedesignView({locale,ai,store:given,projectId=null,showIntro,onList,prepare=preparePhoto,preview=pixels=>encodeResult(pixels,'image/jpeg'),decode=browserTestCodec.decode,thumb=browserThumb,save=saveVersion,canShare=canShareImages(),tap}:RedesignViewProps){
  const t=(key:MessageKey)=>message(locale,key as 'brandName'); // plain keys only
  const [store]=useState(()=>given??new DesignProjects(new MemoryDesignPort(),false));
  const [photo,setPhoto]=useState<Pixels|null>(null),[photoUrl,setPhotoUrl]=useState(''),[photoProblem,setPhotoProblem]=useState<DesignPhotoProblem|null>(null);
@@ -146,7 +149,7 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
  const images=useRef(new Map<string,{url:string;blob:Blob}>()),pending=useRef<(()=>void)|null>(null);
  // D98 editing: the tool and its options, the marking tool and size, and the marked area (kept after a failure).
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState<EditDraft>(START_DRAFT),[paint,setPaint]=useState<PaintTool>('brush'),[brushSize,setBrushSize]=useState(40),[maskTick,setMaskTick]=useState(0);
- const [cropping,setCropping]=useState(false),[dropping,setDropping]=useState(false);
+ const [cropping,setCropping]=useState(false),[dropping,setDropping]=useState(false),[intro,setIntro]=useState(()=>showIntro??(!projectId&&!introSeen()));
  const maskRef=useRef<MaskHistory|null>(null),tapRun=useRef<AbortController|null>(null);
  const [tapNote,setTapNote]=useState<{kind:'busy'|'added'|'nothing'}|{kind:'problem';code:TestAiProblem}|null>(null);
  const remember=useCallback((id:string,blob:Blob)=>{if(!images.current.has(id)){images.current.set(id,{url:objectUrl(blob),blob});setUrls(new Map([...images.current].map(([k,v])=>[k,v.url])));}},[]);
@@ -318,6 +321,8 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
   }finally{if(tapRun.current===controller)tapRun.current=null;}
  };
  useEffect(()=>()=>tapRun.current?.abort(),[]);
+ // Batch 4: choosing a photo while the intro is open counts as having seen it.
+ useEffect(()=>{if(photo&&intro){rememberIntro();setIntro(false);}},[photo,intro]);
  const acceptCode=(code:string)=>{saveCode(code);setHasCode(true);setAsk(null);if(!hasTestConsent()){setAsk({kind:'consent'});return;}pending.current?.();};
  const keep=async(share:boolean)=>{
   if(!shown||!photo)return;
@@ -350,6 +355,7 @@ export function RedesignView({locale,ai,store:given,projectId=null,onList,prepar
    <button type="button" className="design-secondary" disabled={busy} onClick={onList}>{t('designMyDesigns')}</button>
    {project&&<p className="design-project-name" data-testid="design-project-name">{project.name}</p>}
   </div>}
+  {intro&&<RedesignIntro locale={locale} onDone={()=>setIntro(false)} onChoosePhoto={()=>file.current?.click()}/>}
   {!ai&&<p className="design-off" data-testid="design-off">{t('designOff')}</p>}
   {!store.persistent&&<p className="design-help" data-testid="design-not-kept">{t('designNotKept')}</p>}
   <section className={dropping?'design-step design-dropping':'design-step'} aria-labelledby="design-step-photo" data-testid="design-photo-step"

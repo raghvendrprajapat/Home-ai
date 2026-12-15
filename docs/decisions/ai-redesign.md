@@ -150,6 +150,18 @@ Claude; the browser tests use a stand-in answer.
 - Not built from §3.11: the rating prompt (needs a store listing and counting downloads) and the help centre contact form
   (needs a server). The FAQ and intro cards are separate Batch 4 items.
 
+## D103: first-run intro cards (MASTER §3.11 first run; Batch 4, 2026-12-15)
+
+- The first time a **new design** screen opens in AI Redesign, three short cards appear above step 1: start with one
+  photo, pick a style, compare and keep (the third says the AI is paid and the photo is sent only on Make design).
+  Every card has **Skip**. The last card's main button is **Choose a photo**, which opens the photo picker (the
+  "Upload" first action). No paywall, no account.
+- The cards sit in the page, not in a pop-up, so the steps below stay usable; choosing a photo closes them.
+- Remembered on this device (`localStorage` key `gharplan.redesign.introSeen.v1`) once skipped, finished or a photo is
+  chosen. If storage is blocked, the cards simply show again next time. An opened design never shows them.
+- Pictures: the app's own line icons (no copied or stock images).
+- **"Try a sample"** is not offered: it needs sample photos, which wait for the owner's own 6 photos.
+
 ## Not built (owner: later)
 
 Accounts, cloud storage and database, credits and prices, payment, admin, emails, monthly AI cost cap, sample photos,
