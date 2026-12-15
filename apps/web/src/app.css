@@ -1120,3 +1120,9 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 .design-intro-art{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#e7efe9;color:#315b40}
 .design-intro-art .icon{width:30px;height:30px}
 .design-intro .design-actions button{min-height:48px}
+/* Batch 4: AI Redesign questions and answers */
+.design-faq{display:grid;gap:6px;margin:8px 0 24px}
+.design-faq h2{margin:0 0 4px;font-size:18px}
+.design-faq-item{background:#fff;border:1px solid #dbe3dc;border-radius:12px;padding:0 12px}
+.design-faq-item summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.design-faq-item p{margin:0 0 12px}

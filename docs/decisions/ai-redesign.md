@@ -162,6 +162,18 @@ Claude; the browser tests use a stand-in answer.
 - Pictures: the app's own line icons (no copied or stock images).
 - **"Try a sample"** is not offered: it needs sample photos, which wait for the owner's own 6 photos.
 
+## D104: questions and answers (MASTER §3.11 help centre, FAQ part; Batch 4, 2026-12-15)
+
+- Eight short questions at the end of the AI Redesign page (list and design screens), each opening on its own
+  (native `details`/`summary`, 48 px rows): cost, what is sent and to whom, where designs are kept, why the room
+  changed too much, which photos work, how to delete, whether the picture is exact, and where 👍/👎 goes.
+- Answers say only what the app does today: paid AI in test mode with the owner's code and no user prices yet;
+  OpenAI and fal.ai (SAM 2) as in the consent text; 10 designs on the phone, no account; 25 MB and 512 px photo rules;
+  10-second Undo. A test checks these numbers and quoted button names against the real constants and labels, so the
+  answers fail the build if the app changes and the FAQ does not.
+- Not built: the contact form, reference numbers and reply times (they need a server and e-mail). No licence answer:
+  the owner has not decided personal vs commercial use yet.
+
 ## Not built (owner: later)
 
 Accounts, cloud storage and database, credits and prices, payment, admin, emails, monthly AI cost cap, sample photos,

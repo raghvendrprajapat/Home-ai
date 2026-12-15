@@ -377,3 +377,19 @@ test('Batch 4: Skip on the first intro card is remembered', async ({ page }) => 
   await expect(page.getByTestId('design-photo-step')).toBeVisible();
   await expect(page.getByTestId('design-intro')).toHaveCount(0);
 });
+
+test('Batch 4 (phone 360x800): questions and answers at the end of AI Redesign open one by one; Hindi too', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openRedesign(page);
+  const faq = page.getByTestId('design-faq');
+  await expect(faq.getByRole('heading', { name: 'Questions and answers' })).toBeVisible();
+  await expect(faq.locator('details')).toHaveCount(8);
+  const question = faq.getByText('What is sent, and to whom?', { exact: true });
+  expect((await question.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await expect(faq.getByText(/Nothing, until you tap Make design/)).toBeHidden();
+  await question.click();
+  await expect(faq.getByText(/Nothing, until you tap Make design/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.getByRole('button', { name: 'हिन्दी', exact: true }).click();
+  await expect(faq.getByRole('heading', { name: 'सवाल और जवाब' })).toBeVisible();
+});
