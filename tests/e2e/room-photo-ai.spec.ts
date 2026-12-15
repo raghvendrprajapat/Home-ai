@@ -72,6 +72,7 @@ async function signedInVisualizer(page:Page,ai:FakeAi,viewport:{width:number;hei
  const view=page.getByRole('dialog',{name:'Room photo'});await expect(view.getByTestId('viz-mask')).toBeVisible();
  // D108: the AI preview sits in step 2 (Material); the view opens on step 1 (Area).
  await view.getByRole('button',{name:'Material',exact:true}).click();
+ await view.getByRole('button',{name:'Wall',exact:true}).click();// D110: what the area is comes first
  await expect(view.getByTestId('ai-quota')).toHaveText('AI previews left this month: 3 of 3');
  await view.getByRole('button',{name:'Area',exact:true}).click();
  return {view,requests};
@@ -84,7 +85,7 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   const mask=view.getByTestId('viz-mask'),box=(await mask.boundingBox())!,y=box.y+box.height*.5;
   await page.mouse.move(box.x+box.width*.2,y);await page.mouse.down();await page.mouse.move(box.x+box.width*.6,y,{steps:10});await page.mouse.up();
   await view.getByRole('button',{name:'Next: choose the material',exact:true}).click();
-  await view.getByLabel('This area is',{exact:true}).selectOption('wall');
+  await view.getByRole('button',{name:'Wall',exact:true}).click();
   await view.getByRole('button',{name:'Paint - mint green',exact:true}).click();
   await view.getByRole('button',{name:'Make AI preview (uses 1)',exact:true}).click();
   // Consent before anything is sent.

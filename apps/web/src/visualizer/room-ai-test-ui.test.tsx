@@ -21,6 +21,8 @@ const open=async(testAi:TestAi|null,locale:'en'|'hi'='en')=>{
  render(<VisualizerView file={new File([new Uint8Array(64)],'room.jpg',{type:'image/jpeg'})} locale={locale} onClose={()=>undefined} testAi={testAi}/>);
  // D108: the AI preview (and the details box) sits in step 2, Material; Tap to select stays a step-1 tool.
  fireEvent.click(await screen.findByRole('button',{name:locale==='hi'?'सामग्री':'Material'}));
+ // D110: what the area is comes first.
+ fireEvent.click(await screen.findByRole('button',{name:locale==='hi'?'दीवार':'Wall'}));
  await screen.findByRole('button',{name:locale==='hi'?'नतीजा देखें':'Show result'});
 };
 const toArea=()=>fireEvent.click(screen.getByRole('button',{name:'Area'}));
