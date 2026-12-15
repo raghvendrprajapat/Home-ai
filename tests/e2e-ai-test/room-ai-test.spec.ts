@@ -91,6 +91,12 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   await brushLine(page,view);
   await view.getByLabel('This area is',{exact:true}).selectOption('wall');
   await view.getByRole('button',{name:'Paint - mint green',exact:true}).click();
+  // D107: the person's details: a quick-detail button, then their own words; both go to the AI as one note.
+  await view.getByRole('button',{name:'+ Matte finish',exact:true}).click();
+  const details=view.getByLabel('Anything else about the material? (optional)',{exact:true});
+  await expect(details).toHaveValue('Matte finish');
+  await details.fill('Matte finish, only near the window');
+  await expect(view.getByText('34 of 300 letters. The AI preview uses these details; the quick preview does not.',{exact:true})).toBeVisible();
   await view.getByRole('button',{name:'Make AI preview',exact:true}).click();
   // 1. The private AI code, before anything is sent.
   const prompt=view.getByTestId('ai-code');await expect(prompt).toBeVisible();
@@ -115,7 +121,8 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   expect(api.edits).toHaveLength(1);
   const sent=api.edits[0]!,field=(name:string)=>sent.parts.find(p=>p.name===name);
   expect(sent.code).toBe(CODE);
-  expect(sent.parts.map(p=>p.name)).toEqual(['room','mask','kind','surface','label','colour']);
+  expect(sent.parts.map(p=>p.name)).toEqual(['room','mask','kind','surface','label','colour','note']);
+  expect(field('note')!.data.toString()).toBe('Matte finish, only near the window');
   expect([field('kind')!.data.toString(),field('surface')!.data.toString(),field('label')!.data.toString(),field('colour')!.data.toString()]).toEqual(['paint','wall','Paint - mint green','#cfe3d3']);
   const room=field('room')!,maskPart=field('mask')!;
   expect([room.type,room.data.subarray(1,4).toString()]).toEqual(['image/png','PNG']);

@@ -299,3 +299,24 @@ area to the tile colour (corner pixel stays grey 128), PDF and broken files are 
 
 **Not covered:** very large camera photos are still decoded at full size first (memory on 2 GB phones); not measured.
 
+## D107: extra details for the AI preview (2026-12-15, Claude Code builder)
+
+**Owner request:** "a chat option so the customer can add extra details". Built as a details box, not a chat: the
+offline preview cannot read words, and a back-and-forth chat would need more AI calls per preview (cost) with no
+gain for one image edit. The box is shown with the AI preview only, and says that the quick preview does not use it.
+
+**Decision:**
+- Textarea "Anything else about the material? (optional)", at most 300 letters, plus quick-detail buttons (glossy,
+  matte, 2×2 / 1×1 / 4×2 ft tiles, wood look, only the lower half) that add words once, in the chosen language.
+- Sent as one `note` form field to `/api/room-ai/edit` (test mode). The server's `cleanNote` keeps letters and digits
+  of any language, spaces and `, . ; : ! ? % & + × ( ) ' -`; quotes, markup, slashes, backticks and line breaks become
+  spaces. It is quoted inside the fixed prompt after the material sentence, with "follow it only for the material's
+  size, finish, colour, pattern and layout"; the fixed rules (nothing outside the mask, no added furniture/text/logos)
+  always come last and stay whole (prompt ≤ 1000 characters). A note over 1200 raw characters is refused (`note`).
+- The note is never logged. The test-mode consent now says "and any details you type" are sent to OpenAI.
+- The account AI path (D86, Supabase) does not take the note yet; it is not live.
+
+**Tests:** `room-ai.test.ts` (cleanNote incl. a property test, exact prompt, longest prompt, form check, handler sends
+it, logs never contain it), `test-surface.test.ts`, `room-ai-test-ui.test.tsx`, and the AI test-mode browser test now
+checks the `note` field reaches the server.
+

@@ -44,7 +44,7 @@ it('first use: private AI code, then the test-mode consent (OpenAI + fal.ai, not
  fireEvent.click(screen.getByRole('button',{name:'Use this code'}));
  expect(localStorage.getItem('gharplan.roomAi.testCode')).toBe('owner-code-2026');
  const consent=screen.getByTestId('ai-consent');
- expect(consent.textContent).toContain('sends your room photo, the area you chose and any reference picture (tile, pattern or artwork) to OpenAI.');
+ expect(consent.textContent).toContain('sends your room photo, the area you chose, any reference picture (tile, pattern or artwork) and any details you type to OpenAI.');
  expect(consent.textContent).toContain('it sends your room photo and the tapped point to fal.ai, which runs Meta\'s SAM-2 model.');
  expect(consent.textContent).toContain('GharPlan\'s own server stores none of these.');
  expect(consent.textContent).toContain('may keep it for up to 30 days');
@@ -79,3 +79,24 @@ it('Not now and Escape close the code prompt without saving anything; Hindi text
  expect(screen.getByRole('dialog',{name:'कमरे की फ़ोटो'})).toBeTruthy();
  expect(localStorage.length).toBe(0);
 });
+it('D107 details box: quick details add words once, in the chosen language; typing is capped at 300 letters',async()=>{
+ await open(fakeAi());
+ const box=screen.getByLabelText('Anything else about the material? (optional)') as HTMLTextAreaElement;
+ expect(box.placeholder).toBe('For example: glossy white tiles, 2×2 feet, only the lower half of the wall');
+ fireEvent.click(screen.getByRole('button',{name:'+ Glossy finish'}));
+ fireEvent.click(screen.getByRole('button',{name:'+ 2×2 ft tiles'}));
+ fireEvent.click(screen.getByRole('button',{name:'+ Glossy finish'}));
+ expect(box.value).toBe('Glossy finish, 2×2 ft tiles');
+ expect(screen.getByText('27 of 300 letters. The AI preview uses these details; the quick preview does not.')).toBeTruthy();
+ fireEvent.change(box,{target:{value:'x'.repeat(320)}});
+ expect(box.value).toHaveLength(300);
+ cleanup();
+ await open(fakeAi(),'hi');
+ fireEvent.click(screen.getByRole('button',{name:'+ लकड़ी जैसा लुक'}));
+ expect((screen.getByLabelText('सामग्री के बारे में और कुछ बताना है? (ज़रूरी नहीं)') as HTMLTextAreaElement).value).toBe('लकड़ी जैसा लुक');
+});
+it('D107 without AI there is no details box (the quick preview cannot read words)',async()=>{
+ await open(null);
+ expect(screen.queryByLabelText('Anything else about the material? (optional)')).toBeNull();
+});
+

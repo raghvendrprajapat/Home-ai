@@ -1,6 +1,7 @@
 /**
  * D92 AI test mode: everything sent to OpenAI's image edit API is built here from a fixed allowlist. The app can
- * choose only the material kind, a short label, a colour and the surface; model, quality, image count, size, output
+ * choose only the material kind, a short label, a colour, the surface and (D107) a cleaned note of the person's own
+ * words about the material; model, quality, image count, size, output
  * format and the prompt wording are fixed on the server, so no caller can ask for a more expensive call.
  * Facts used (developers.openai.com, fetched 2026-10-28): POST /v1/images/edits takes multipart form data with
  * image[] (the FIRST image is the one edited; the mask applies to it), mask (PNG with an alpha channel, transparent =
@@ -11,10 +12,11 @@ export const OPENAI_EDIT_URL = 'https://api.openai.com/v1/images/edits';
 export const EDIT_MODEL = 'gpt-image-2.5-flare';
 export const EDIT_QUALITY = 'medium';
 export const OUTPUT_COMPRESSION = 85;
-export const MAX_REFERENCES = 3, MAX_LABEL = 40, MAX_PROMPT = 1000;
+export const MAX_REFERENCES = 3, MAX_LABEL = 40, MAX_NOTE = 300, MAX_PROMPT = 1000;
 export type MaterialKind = 'paint' | 'pattern' | 'picture';
 export type SurfaceKind = 'wall' | 'floor' | 'other';
-export interface EditMaterial { readonly kind: MaterialKind; readonly label: string; readonly colour: string | null }
+/** D107: `note` is the person's own words about the material (size, finish, layout), cleaned by `cleanNote`. */
+export interface EditMaterial { readonly kind: MaterialKind; readonly label: string; readonly colour: string | null; readonly note?: string }
 
 /** A label safe to place inside the fixed prompt: letters, digits, spaces and a few marks; at most 40 characters. */
 export function cleanLabel(raw: unknown): string {
@@ -22,8 +24,17 @@ export function cleanLabel(raw: unknown): string {
   return raw.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} #,.()'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL).trim();
 }
 
+/**
+ * D107: the person's extra details, safe to quote inside the fixed prompt: letters and digits of any language, spaces
+ * and common marks only (no quotes, brackets for markup, slashes for paths or control characters); at most 300.
+ */
+export function cleanNote(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ,.;:!?%&+×()'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE).trim();
+}
+
 const TARGET: Record<SurfaceKind, string> = { wall: 'a wall', floor: 'the floor', other: 'a surface' };
-/** The fixed prompt template. Only the cleaned label, a #rrggbb colour and fixed words are ever inserted. */
+/** The fixed prompt template. Only the cleaned label, a #rrggbb colour, the cleaned note and fixed words are inserted. */
 export function buildPrompt(material: EditMaterial, surface: SurfaceKind, references: number): string {
   const label = cleanLabel(material.label), named = label ? ` "${label}"` : '';
   const colour = material.colour && /^#[0-9a-f]{6}$/i.test(material.colour) ? ` (${material.colour.toLowerCase()})` : '';
@@ -31,7 +42,9 @@ export function buildPrompt(material: EditMaterial, surface: SurfaceKind, refere
   const change = material.kind === 'paint' ? `Repaint it with a matt paint colour${named}${colour}.`
     : material.kind === 'pattern' ? `Cover it with ${ref}${named}, laid flat on the surface at a realistic size and following its perspective.`
       : `Place the artwork shown in the second image${named} on it as a picture that fills the area and follows its perspective.`;
-  const prompt = `Edit the first image, a photo of a real room. The transparent area of the mask is ${TARGET[surface]}. ${change} `
+  const note = cleanNote(material.note);
+  const extra = note ? `The customer described the material like this; follow it only for the material's size, finish, colour, pattern and layout: "${note}". ` : '';
+  const prompt = `Edit the first image, a photo of a real room. The transparent area of the mask is ${TARGET[surface]}. ${change} ${extra}`
     + 'Keep the light, shadows and reflections of the room natural. Change nothing outside the masked area. '
     + 'Do not add or remove furniture, people, text, logos or watermarks. Photorealistic.';
   return prompt.slice(0, MAX_PROMPT);
