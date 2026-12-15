@@ -34,12 +34,12 @@ export function toPixel(clientX:number,clientY:number,rect:{readonly left:number
  return [Math.max(0,Math.min(width,x)),Math.max(0,Math.min(height,y))];
 }
 
-type Upright={readonly source:CanvasImageSource;readonly width:number;readonly height:number;release():void};
+export type Upright={readonly source:CanvasImageSource;readonly width:number;readonly height:number;release():void};
 /**
  * Decodes upright. createImageBitmap with imageOrientation 'from-image' applies EXIF rotation where supported; the
  * fallback <img> decode relies on browsers applying EXIF orientation by default (CSS image-orientation: from-image).
  */
-async function decodeUpright(file:Blob):Promise<Upright>{
+export async function decodeUpright(file:Blob):Promise<Upright>{
  if(typeof createImageBitmap==='function'){
   try{const bitmap=await createImageBitmap(file,{imageOrientation:'from-image'});return {source:bitmap,width:bitmap.width,height:bitmap.height,release:()=>bitmap.close()};}catch{/* fall back to <img> */}
  }

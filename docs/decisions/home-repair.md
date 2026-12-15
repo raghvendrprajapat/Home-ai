@@ -37,3 +37,14 @@ The owner then answered four questions:
 - App list `apps/web/src/repair/trades.ts` (plain data, labels en + hi, group, referral-only flag) and server list `server/vercel/repair/trades.ts` (ids as `as const` tuples, `normalizeTrade`). `trades.test.ts` checks both lists are identical, as for the AI Redesign catalogue.
 - Exactly the 21 trades of R2 and 14 problem kinds of R3; nothing added. Referral-only: `electrician` and `lpg_emergency` (D101-3).
 - Hindi labels are first drafts (owner check O-R8).
+
+### HR07 (2026-12-15), built before HR03–HR06 at the owner's request ("HR03 abhi rahne do")
+- HR07 depends only on HR01, so it was built while the HIGH cards HR03–HR06 are still open. HR09 onwards still wait for HR06.
+- `apps/web/src/repair/photos.ts` holds the pure rules; `photo-pipeline.ts` is the browser part; `PhotosStep.tsx` is the screen. `RepairPage` keeps the prepared photos in memory only and frees them when the page closes. Nothing is stored or sent yet.
+- **Reuse:** the Room photo decoder (`decodeUpright` in `visualizer/photo-prep.ts`, now exported; its behaviour is unchanged) and the synchronous encoder `toBlob` from D100. The Room photo's own working size (1536 × 1024) is **not** reused; this feature draws at a long edge of at most 1568.
+- **Size limit (our choice):** if quality 0.6 is still over 900 KB, the long edge shrinks (×0.85, ×0.72, ×0.61) and the quality steps run again; if nothing fits, the photo gets the "too large" message. R4 only describes the quality steps; the extra shrink keeps the request body small (3 photos × 900 KB).
+- **Hint thresholds (our choice, not tuned on real photos):** "blurry" = variance of the 4-neighbour Laplacian below 50 on a grey copy with a long edge of at most 256 px; "dark" = mean brightness (Rec. 601 weights) below 50 of 255. A plain wall can be called blurry: the hint never blocks.
+- **File types:** JPEG, PNG, WebP, and HEIC/HEIF; a HEIC the browser cannot open gets "This photo could not be opened. Choose a JPEG photo." Other types get "Choose a JPEG, PNG or WebP photo."
+- **EXIF:** drawing through a canvas drops it. As a second guard, the prepared bytes are scanned for an APP1 "Exif" segment and a photo that has one is refused. The browser test builds a JPEG with an EXIF/GPS segment, checks that the fixture really has it, and checks that the prepared photo has none (independent scanner in the test, not the app's function).
+- The duplicate hint is computed when drawing the list (equal SHA-256 of the original bytes), so it disappears when one of the two photos is removed.
+- Hindi texts are first drafts (owner check O-R8).
