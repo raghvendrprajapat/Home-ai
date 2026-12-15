@@ -42,13 +42,14 @@ export function post(path: string, form: FormData | null, headers: Record<string
   return new Request(`https://gharplan.example.app/api/room-ai/${path}`, { method: 'POST', body: form ?? null, headers: { Origin: ORIGIN, 'X-Room-AI-Code': CODE, ...headers } });
 }
 /** A valid edit form at 1024 × 640 (exactly OpenAI's minimum pixel count). */
-export function editForm(over: { room?: Uint8Array; mask?: Uint8Array; references?: Uint8Array[]; kind?: string; surface?: string; label?: string; colour?: string } = {}): FormData {
+export function editForm(over: { room?: Uint8Array; mask?: Uint8Array; references?: Uint8Array[]; kind?: string; surface?: string; label?: string; colour?: string; note?: string } = {}): FormData {
   const form = new FormData();
   form.append('room', blob(over.room ?? png(1024, 640, 2), 'image/png'), 'room.png');
   form.append('mask', blob(over.mask ?? png(1024, 640, 6), 'image/png'), 'mask.png');
   for (const r of over.references ?? []) form.append('reference', blob(r, 'image/jpeg'), 'reference.jpg');
   form.append('kind', over.kind ?? 'paint'); form.append('surface', over.surface ?? 'wall'); form.append('label', over.label ?? 'Sky blue');
   if (over.colour !== '') form.append('colour', over.colour ?? '#BCD7EA');
+  if (over.note !== undefined) form.append('note', over.note);
   return form;
 }
 /** A fake fetch that records calls and answers from a queue of handlers. */

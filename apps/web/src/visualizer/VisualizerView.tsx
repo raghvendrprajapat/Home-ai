@@ -26,7 +26,7 @@ import type {CloudSession} from '../cloud/session';
 import {AiConsent} from './AiConsent';
 import {AiCodePrompt} from './AiCodePrompt';
 import {browserCodec,browserTestCodec} from './ai-codec';
-import {createTestAi,TestAiError,xhrTransport} from './test-surface';
+import {createTestAi,NOTE_LIMIT,TestAiError,xhrTransport} from './test-surface';
 import type {TestAi,TestAiProblem,TestPhase} from './test-surface';
 import {forgetCode,giveTestConsent,hasTestConsent,loadCode,saveCode,testModeConfig} from './test-mode';
 import {createRoomAi,giveConsent,hasConsent,loadPending,newClientJobId,RoomAiError,savePending,Waker} from './server-surface';
@@ -57,6 +57,8 @@ const FINISHES:readonly {id:string;file:string}[]=[
  {id:'m_tile_vitrified',file:'tile_vitrified_600'},{id:'m_tile_terracotta',file:'tile_terracotta_600'},{id:'m_wood_laminate',file:'wood_oak'},{id:'m_wood_walnut',file:'wood_walnut'},
  {id:'m_marble_white',file:'marble_white'},{id:'m_marble_charcoal',file:'marble_charcoal'},{id:'m_wallpaper_linen',file:'wallpaper_linen'},
 ];
+/** D107 quick details: one tap adds the words (in the person's language) to the details box. */
+const DETAIL_CHIPS=['vizDetail_glossy','vizDetail_matte','vizDetail_2x2','vizDetail_1x1','vizDetail_4x2','vizDetail_wood','vizDetail_half'] as const;
 const PAINTS=surfaceLibrary.filter(e=>e.material.id.startsWith('m_paint_')||e.material.id==='m_ext');
 const bytesOf=async(blob:Blob)=>new Uint8Array(await blob.arrayBuffer());
 const jpegBlob=(bytes:Uint8Array)=>new Blob([bytes as Uint8Array<ArrayBuffer>],{type:'image/jpeg'});
@@ -64,6 +66,21 @@ const typing=(target:EventTarget|null)=>target instanceof HTMLInputElement||targ
 /** D106: the PhotoProblem an Error from photo-prep carries ('decode' for anything else). */
 const problemOf=(error:unknown):PhotoProblem=>error instanceof Error&&['type','size','small','decode','heic'].includes(error.message)?error.message as PhotoProblem:'decode';
 const hexRgb=(hex:string):Rgb=>{const v=/^#([0-9a-f]{6})$/i.exec(hex)?.[1]??'cccccc';return [parseInt(v.slice(0,2),16),parseInt(v.slice(2,4),16),parseInt(v.slice(4,6),16)];};
+
+/**
+ * D107: the person's own words about the material for the AI preview (finish, tile size, which part of the wall).
+ * Quick-detail buttons add common phrases; the box keeps at most NOTE_LIMIT letters. The quick on-phone preview
+ * cannot read words, and the box says so.
+ */
+function DetailsBox({locale,note,onChange}:{locale:Locale;note:string;onChange(next:string):void}){
+ const t=<K extends MessageKey>(key:K,...args:MessageArgs<K>)=>message(locale,key,...args);
+ const add=(words:string)=>{const now=note.trim();if(now.toLowerCase().includes(words.toLowerCase()))return;onChange((now?`${now}, ${words}`:words).slice(0,NOTE_LIMIT));};
+ return <div className="viz-details">
+  <label>{t('vizDetailsLabel')}<textarea value={note} maxLength={NOTE_LIMIT} rows={3} placeholder={t('vizDetailsPlaceholder')} aria-label={t('vizDetailsLabel')} onChange={event=>onChange(event.target.value.slice(0,NOTE_LIMIT))}/></label>
+  <div className="viz-detail-chips" role="group" aria-label={t('vizDetailsQuick')}>{DETAIL_CHIPS.map(key=><button key={key} type="button" onClick={()=>add(t(key))}>+ {t(key)}</button>)}</div>
+  <p className="structure-note">{t('vizDetailsCount',{count:note.length,max:NOTE_LIMIT})}. {t('vizDetailsAiOnly')}</p>
+ </div>;
+}
 
 /** A canvas showing pixels at their own size (CSS scales it); redrawn when the pixels change. */
 function PixelCanvas({pixels,label,testId}:{pixels:Pixels;label:string;testId?:string}){
@@ -105,6 +122,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  const photoKey=`${file.name}:${file.size}:${file.lastModified}`;
  // D92 AI test mode state: the device's access code, the code prompt, the running preview (one at a time).
  const [testAi]=useState(()=>testAiProp===undefined?defaultTestAi():testAiProp),[testCode,setTestCode]=useState<string|null>(()=>testAi?loadCode():null);
+ const [note,setNote]=useState('');
  const [codeAsk,setCodeAsk]=useState<{run:()=>void;wrong:boolean}|null>(null),[testNote,setTestNote]=useState<TestNote|null>(null),[testBusy,setTestBusy]=useState(false),testRun=useRef<AbortController|null>(null);
 
  // Open as a modal over the editor; Escape (the dialog's cancel) closes it.
@@ -358,7 +376,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
   const label=mode==='paint'?paintEntry?surfaceMaterialName(paintEntry.material,'en'):'custom colour':mode==='pattern'?pattern!.en:'uploaded artwork';
   const controller=new AbortController();testRun.current=controller;setTestBusy(true);setStatus(null);setTestNote({kind:'phase',phase:'preparing'});
   try{
-   const out=await testAi.provider.render({photo,mask:new Uint8Array(h.mask),plane:h.plane(),material:m,test:{label,colour:mode==='paint'?paint:null,surface,kind:mode,references,
+   const out=await testAi.provider.render({photo,mask:new Uint8Array(h.mask),plane:h.plane(),material:m,test:{label,colour:mode==='paint'?paint:null,surface,kind:mode,references,note,
     onPhase:(phase,percent)=>{if(!controller.signal.aborted)setTestNote(percent===undefined?{kind:'phase',phase}:{kind:'phase',phase,percent});}}},controller.signal);
    if(controller.signal.aborted)return;
    setResult(out);setStage('result');setSaveState(null);
@@ -479,6 +497,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
        <h4>{t('roomAiTitle')}<span className="viz-ai-test-badge">{t('roomAiTestTitle')}</span></h4>
        <p>{t('roomAiTestIntro')}</p>
        <label>{t('roomAiSurface')}<select value={surface} aria-label={t('roomAiSurface')} onChange={event=>setSurface(event.target.value as 'wall'|'floor'|'other')}>{(['wall','floor','other'] as const).map(id=><option key={id} value={id}>{t(`roomAiSurface_${id}`)}</option>)}</select></label>
+       <DetailsBox locale={locale} note={note} onChange={setNote}/>
        <button className="primary-button" disabled={testBusy} onClick={()=>withTestAccess(()=>{void makeTestAi();})}>{t('roomAiTestMake')}</button>
        {testBusy&&<button onClick={cancelTestAi}>{t('roomAiTestCancel')}</button>}
        {testNote&&<p role={testNote.kind==='problem'?'alert':'status'} data-testid="ai-test-note">{testNote.kind==='phase'?testNote.phase==='uploading'?t('roomAiTestPhase_uploading',{percent:testNote.percent??0}):t(`roomAiTestPhase_${testNote.phase}`):testNote.kind==='done'?t(testNote.kept?'roomAiTestDone':'roomAiTestDoneNotKept'):testNote.kind==='cancelled'?t('roomAiTestCancelled'):testNote.kind==='forgotten'?t('roomAiTestForgotten'):t(`roomAiTestProblem_${testNote.code}`)}</p>}

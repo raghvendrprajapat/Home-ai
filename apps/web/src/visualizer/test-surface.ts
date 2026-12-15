@@ -14,6 +14,8 @@ import type {SurfaceEditProvider,SurfaceEditResult} from './surface-provider';
  * person's photo byte for byte. Nothing is ever retried automatically (each call may cost the owner money).
  */
 export type TestAiProblem='NEED_CODE'|'WRONG_CODE'|'NOT_SET_UP'|'ORIGIN'|'BUSY'|'BUDGET'|'BLOCKED'|'TOO_BIG'|'SHAPE'|'RUNNING'|'NETWORK'|'TIMEOUT'|'FAILED'|'RESULT'|'UNEXPECTED';
+/** D107: the longest note sent (the server keeps at most 300 cleaned characters). */
+export const NOTE_LIMIT=300;
 export class TestAiError extends Error{readonly code:TestAiProblem;constructor(code:TestAiProblem){super(`room-ai-test:${code}`);this.name='TestAiError';this.code=code;}}
 export type TestPhase='preparing'|'uploading'|'waiting'|'finishing';
 export interface TestAiHints {
@@ -23,6 +25,8 @@ export interface TestAiHints {
  readonly surface:'wall'|'floor'|'other';
  readonly kind:'paint'|'pattern'|'picture';
  readonly references:readonly Pixels[];
+ /** D107: the person's own words about the material (size, finish, layout); the server cleans it, at most 300. */
+ readonly note?:string;
  /** `percent` is given while uploading (0–100). */
  onPhase?(phase:TestPhase,percent?:number):void;
 }
@@ -153,6 +157,7 @@ export function createTestAi(options:TestAiOptions):TestAi{
    references.forEach((r,i)=>form.append('reference',r,`reference-${i+1}.jpg`));
    form.append('kind',hints.kind);form.append('surface',hints.surface);form.append('label',hints.label.slice(0,200));
    if(hints.colour)form.append('colour',hints.colour);
+   const note=hints.note?.trim().slice(0,NOTE_LIMIT);if(note)form.append('note',note);
    hints.onPhase?.('uploading',0);
    // Browsers report upload progress many times a second; where none arrives (some WebViews), the wait message is
    // shown after a short pause instead of a "0 %" that never moves.

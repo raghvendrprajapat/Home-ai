@@ -2,7 +2,7 @@ import { consoleLog, fileBytes, gate, newLimits, processEnv, textField } from '.
 import type { Deps } from './guard.js';
 import { fetchWithTimeout, isTimeout, parseForm, readJson } from './http.js';
 import { aiSizeOk, imageInfo } from './images.js';
-import { buildPrompt, cleanLabel, MAX_REFERENCES, mapOpenAiError, OPENAI_EDIT_URL, openAiEditForm } from './openai.js';
+import { buildPrompt, cleanLabel, cleanNote, MAX_REFERENCES, mapOpenAiError, OPENAI_EDIT_URL, openAiEditForm } from './openai.js';
 import type { EditMaterial, MaterialKind, SurfaceKind } from './openai.js';
 
 /**
@@ -10,7 +10,7 @@ import type { EditMaterial, MaterialKind, SurfaceKind } from './openai.js';
  *   room      PNG, the working photo resized to the AI size (multiples of 16, long side ≤ 1536, ≥ 655 360 pixels);
  *   mask      PNG with alpha, exactly the room's size (transparent = edit);
  *   reference 0–3 JPEG/PNG pictures (tile, pattern or artwork), each ≤ 2048 px;
- *   kind, surface, label, colour  short fields; the prompt itself is fixed on the server.
+ *   kind, surface, label, colour  short fields; note (D107) the person's details, cleaned; the prompt is fixed on the server.
  * The room photo is a PNG (not a JPEG) because OpenAI's guide says the edited image and its mask must have the same
  * format; a JPEG room with a PNG mask is not documented as accepted.
  * Answer: {ok: true, image: base64 JPEG, width, height}. Nothing is stored; nothing is retried.
@@ -29,10 +29,11 @@ export type EditChecked = { ok: true; material: EditMaterial; surface: SurfaceKi
 export async function checkEditForm(form: FormData): Promise<EditChecked> {
   const fail = (reason: string): EditChecked => ({ ok: false, reason });
   if ([...form.keys()].length > 12) return fail('fields');
-  const kind = textField(form, 'kind', 10), surface = textField(form, 'surface', 10) ?? 'other', label = textField(form, 'label', 200) ?? '', colour = textField(form, 'colour', 10);
+  const kind = textField(form, 'kind', 10), surface = textField(form, 'surface', 10) ?? 'other', label = textField(form, 'label', 200) ?? '', colour = textField(form, 'colour', 10), note = textField(form, 'note', 1200) ?? '';
   if (!kind || !KINDS.includes(kind as MaterialKind)) return fail('kind');
   if (!SURFACES.includes(surface as SurfaceKind)) return fail('surface');
   if (colour !== null && colour !== '' && !/^#[0-9a-fA-F]{6}$/.test(colour)) return fail('colour');
+  if (form.has('note') && textField(form, 'note', 1200) === null) return fail('note');
   const room = await fileBytes(form, 'room'), mask = await fileBytes(form, 'mask');
   if (!room || room.byteLength < 1 || room.byteLength > EDIT_LIMITS.room) return fail('room');
   if (!mask || mask.byteLength < 1 || mask.byteLength > EDIT_LIMITS.mask) return fail('mask');
@@ -51,7 +52,7 @@ export async function checkEditForm(form: FormData): Promise<EditChecked> {
     references.push({ bytes, kind: info.kind });
   }
   if (kind === 'picture' && references.length < 1) return fail('references');
-  return { ok: true, material: { kind: kind as MaterialKind, label: cleanLabel(label), colour: colour ? colour.toLowerCase() : null }, surface: surface as SurfaceKind,
+  return { ok: true, material: { kind: kind as MaterialKind, label: cleanLabel(label), colour: colour ? colour.toLowerCase() : null, note: cleanNote(note) }, surface: surface as SurfaceKind,
     width: roomInfo.width, height: roomInfo.height, room, mask, references };
 }
 

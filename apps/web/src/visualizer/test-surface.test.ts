@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import {describe,expect,it,vi} from 'vitest';
 import type {Pixels} from './photo-prep';
-import {createTestAi,fetchTransport,problemForStatus,TestAiError} from './test-surface';
+import {createTestAi,fetchTransport,NOTE_LIMIT,problemForStatus,TestAiError} from './test-surface';
 import type {TestAiHints,TestAiRequest,TestCodec,Transport} from './test-surface';
 
 // D92 AI test mode, client provider flow against a mocked fetch (no network, no canvas). Claude-authored builder tests.
@@ -28,6 +28,15 @@ function setup(answers:((url:string,init:RequestInit)=>Response|Promise<Response
 const signal=()=>new AbortController().signal;
 
 describe('AI test mode preview',()=>{
+ it('D107: the person\'s details go as one trimmed "note" field of at most 300 characters; a blank note sends none',async()=>{
+  const {ai,calls}=setup([()=>reply({ok:true,image:JPEG_B64,width:1024,height:768}),()=>reply({ok:true,image:JPEG_B64,width:1024,height:768}),()=>reply({ok:true,image:JPEG_B64,width:1024,height:768})]);
+  await ai.provider.render(request({kind:'pattern',colour:null,label:'Oak',references:[photo],note:'  Glossy, 2×2 ft  '}),signal());
+  expect((calls[0]!.init.body as FormData).get('note')).toBe('Glossy, 2×2 ft');
+  await ai.provider.render(request({note:'n'.repeat(NOTE_LIMIT+50)}),signal());
+  expect((calls[1]!.init.body as FormData).get('note')).toBe('n'.repeat(NOTE_LIMIT));
+  await ai.provider.render(request({note:'   '}),signal());
+  expect((calls[2]!.init.body as FormData).has('note')).toBe(false);
+ });
  it('ONE POST to /api/room-ai/edit with the code header and form fields; the answer is composited only inside the mask',async()=>{
   const {ai,calls,codec:c}=setup([()=>reply({ok:true,image:JPEG_B64,width:1024,height:768})]),phases:string[]=[];
   const out=await ai.provider.render(request({kind:'pattern',colour:null,label:'Oak',references:[photo],onPhase:p=>phases.push(p)}),signal());
