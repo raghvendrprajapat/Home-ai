@@ -43,8 +43,8 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   expect(await pixel(page,'[data-testid=viz-mask]',560,30)).toEqual([0,0,0,0]);
   await expect(view.getByRole('button',{name:'Undo area change',exact:true})).toBeEnabled();
   // D108: step 1 → Next → step 2 (material) → Show result → step 3.
+  await view.getByRole('button',{name:'Wall',exact:true}).click();// D111: what the area is, on the Area step
   await view.getByRole('button',{name:'Next: choose the material',exact:true}).click();
-  await view.getByRole('button',{name:'Wall',exact:true}).click();// D110: what the area is comes first
   await view.getByRole('button',{name:'Paint - mint green',exact:true}).click();
   await view.getByRole('button',{name:'Show result',exact:true}).click();
   await expect(view.getByRole('button',{name:'Result',exact:true})).toHaveAttribute('aria-current','step');

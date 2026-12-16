@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import type {CSSProperties,KeyboardEvent,PointerEvent,ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {message} from '../i18n/messages';
@@ -7,9 +7,9 @@ import {surfaceLibrary,surfaceMaterialName,surfaceTextureLibrary} from '../edito
 import {Icon} from '../ui/Icon';
 import {Capacitor} from '@capacitor/core';
 import {CompareSlider} from './CompareSlider';
-import {orderQuad} from './homography';
+import {orderQuad,quadPlaneSize} from './homography';
 import type {Point} from './homography';
-import {decodeMask,encodeMask,MaskHistory,strokeSegment} from './mask';
+import {decodeMask,encodeMask,maskBounds,MaskHistory,strokeSegment} from './mask';
 import type {DirtyRect} from './mask';
 import {fitSize,preparePhoto,prepareReference} from './photo-prep';
 import type {Pixels,PhotoProblem} from './photo-prep';
@@ -21,6 +21,8 @@ import type {SurfaceEditProvider,SurfaceEditResult} from './surface-provider';
 import {addVariant,MAX_VARIANTS,nextLetter,variantLabel} from './variants';
 import {aiSurface,layerLabel,MAX_LAYERS,TARGETS} from './layers';
 import type {LayerChange,Target} from './layers';
+import {ASSUMED_WIDTH_FT,DEFAULT_TILE_FT,FT_MM,NEEDS_CORNERS,parseFeet,repeatPx,sizeWords,SURFACE_MODE,TILE_WIDTHS_FT} from './surface-choice';
+import type {Mode,TileWidthFt} from './surface-choice';
 import type {Variant} from './variants';
 import type {AiQuota} from '../cloud/api';
 import {CLOUD_OFF,cloudWasUsed,noSubscription} from '../cloud/session';
@@ -44,7 +46,6 @@ import type {PlanAi} from './reality/reality-client';
 import type {PlanRecord} from './reality/plan-record';
 
 type AreaTool='brush'|'erase'|'corners'|'ai-tap';
-type Mode='paint'|'pattern'|'picture';
 type Stage='area'|'result'|'compare';
 /** D108: one step at a time on the screen: choose the area, choose the material, see and keep the result. */
 type Step='area'|'material'|'result';
@@ -76,10 +77,9 @@ const FINISHES:readonly {id:string;file:string}[]=[
 /** D107 quick details: one tap adds the words (in the person's language) to the details box. */
 const DETAIL_CHIPS=['vizDetail_glossy','vizDetail_matte','vizDetail_2x2','vizDetail_1x1','vizDetail_4x2','vizDetail_wood','vizDetail_half'] as const;
 /**
- * D110: what the chosen area is comes first (owner, 2026-12-15: "material choose karne se pahle floor, wall, ceiling
- * etc choose karne ka option do"). The choice sets the usual material type and puts the finishes that suit it first.
+ * D110/D111: what the chosen area is (wall, floor, ceiling…) is asked on the Area step, before any material. It sets the
+ * usual material type, puts the finishes that suit it first and draws tiles at a real size for it (surface-choice.ts).
  */
-const SURFACE_MODE:Readonly<Record<Target,Mode>>={wall:'paint',floor:'pattern',ceiling:'paint',wardrobe:'pattern',cabinet:'pattern',door:'pattern',furniture:'pattern',other:'paint'};
 const SURFACE_FINISHES:Readonly<Record<Target,readonly string[]>>={
  wall:['m_wallpaper_linen','m_tile_vitrified','m_tile_terracotta','m_marble_white','m_marble_charcoal','m_wood_laminate'],
  floor:['m_tile_vitrified','m_tile_terracotta','m_wood_laminate','m_wood_walnut','m_marble_white','m_marble_charcoal'],
@@ -137,7 +137,7 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  const [box,setBox]=useState({width:0,height:0});
  const [tool,setTool]=useState<AreaTool>('brush'),[brush,setBrush]=useState(24),[corners,setCorners]=useState<readonly Point[]>([]),[cornerNote,setCornerNote]=useState<'bad'|'set'|null>(null);
  const [mode,setMode]=useState<Mode>('paint'),[paint,setPaint]=useState(PAINTS.find(e=>e.material.id==='m_paint_blue')?.material.baseColor??'#bcd7ea');
- const [pattern,setPattern]=useState<Pattern|null>(null),[patternNote,setPatternNote]=useState<'loading'|PhotoProblem|null>(null),[patternSize,setPatternSize]=useState(160),[turn,setTurn]=useState(false),[grout,setGrout]=useState(false),[groutColour,setGroutColour]=useState('#d9d6cf');
+ const [pattern,setPattern]=useState<Pattern|null>(null),[patternNote,setPatternNote]=useState<'loading'|PhotoProblem|null>(null),[manualSize,setManualSize]=useState<number|null>(null),[tileFt,setTileFt]=useState<TileWidthFt>(2),[areaFt,setAreaFt]=useState(''),[turn,setTurn]=useState(false),[grout,setGrout]=useState(false),[groutColour,setGroutColour]=useState('#d9d6cf');
  const [picture,setPicture]=useState<Pixels|null>(null),[pictureNote,setPictureNote]=useState<PhotoProblem|null>(null);
  const [result,setResult]=useState<SurfaceEditResult|null>(null),[resultLayers,setResultLayers]=useState<readonly LayerChange[]|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState<{key:'vizRendering'|'vizRenderFailed'|'vizNeedArea'|'vizNeedPattern'|'vizNeedPicture'|'vizNeedCorners'|'vizKeepFull'|'vizNeedSurface'}|{key:'vizRendered';ms:number}|null>(null);
  const [step,setStep]=useState<Step>(session?.options.length?'result':'area');
@@ -294,11 +294,21 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
  /** D108: moving between steps. The area and material steps show the photo with its area; the result step the result. */
  const goStep=(next:Step)=>{setStep(next);setStatus(null);setStage(next!=='result'?'area':result?'result':variants.length>=2?'compare':'area');};
  /** "Next" from the area step: only with an area chosen (the material step can still be opened from its tab). */
- const toMaterial=()=>{if(!history.current||history.current.isEmpty()){setStatus({key:'vizNeedArea'});return;}goStep('material');};
+ const toMaterial=()=>{if(!target){setStatus({key:'vizNeedSurface'});return;}if(!history.current||history.current.isEmpty()){setStatus({key:'vizNeedArea'});return;}goStep('material');};
 
  /** D110: the surface chosen on the material step (the material controls appear only after it is chosen). */
  const chosenTarget=():Target=>target??'other';
- const pickSurface=(next:Target)=>{if(next!==target)setMode(SURFACE_MODE[next]);setTarget(next);setStatus(null);};
+ const pickSurface=(next:Target)=>{if(next!==target){setMode(SURFACE_MODE[next]);setTileFt(DEFAULT_TILE_FT[next]);setAreaFt('');setManualSize(null);}setTarget(next);setStatus(null);};
+ /**
+  * D111: tiles at real size. The area's width on the photo (the 4-corner plane, else the brushed area) and in the room
+  * (typed, else assumed for the surface) give the pixels of one repeat: one tile of an uploaded photo, or the finish's
+  * own repeat. Moving the fine-tune slider overrides it until a size is changed again.
+  */
+ const basis=useMemo(()=>{const h=history.current;if(!h||!photo)return null;const plane=h.plane();if(plane)return {px:quadPlaneSize(plane).width,corners:true};const box=maskBounds(h.mask,h.width,h.height);return box?{px:box.x1-box.x0,corners:false}:null;},[photo,maskVersion]);
+ const typedFt=parseFeet(areaFt),widthFt=typedFt??ASSUMED_WIDTH_FT[target??'other'];
+ const repeatMm=!pattern?null:pattern.id==='upload'?tileFt*FT_MM:[...surfaceLibrary,...surfaceTextureLibrary].find(e=>e.material.id===pattern.id)?.material.uvScaleMm??null;
+ const realSize=basis&&repeatMm?repeatPx(basis.px,widthFt*FT_MM,repeatMm):null;
+ const patternSize=manualSize??realSize?.px??160;
  /** D109: the record of the change the current material makes on the chosen area. */
  const currentChange=(ai:boolean):LayerChange=>{
   const target=chosenTarget();
@@ -533,6 +543,11 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
     {photo&&step==='area'&&<section className="viz-section" aria-label={t('vizStepArea')}>
      <p className="viz-lead">{t('vizAreaHelp')}</p>
      {layers.length>0&&<div className="viz-layers" data-testid="viz-layers"><p role="status">{t(layerNote==='on-top'?'vizOnTopHelp':'vizLayersIn',{count:layers.length})}</p><button onClick={startOver}>{t('vizStartOver')}</button></div>}
+     <p className="viz-subhead" id="viz-surface-ask">{t('vizSurfaceAsk')}</p>
+     <div className="viz-surfaces" role="group" aria-labelledby="viz-surface-ask" data-testid="viz-surfaces">
+      {TARGETS.map(id=><button key={id} type="button" aria-pressed={target===id} onClick={()=>pickSurface(id)}>{t(`vizSurf_${id}`)}</button>)}
+     </div>
+     {target&&NEEDS_CORNERS.has(target)&&!h?.plane()&&<div className="viz-corner-tip" data-testid="viz-corner-tip"><p>{t('vizCornersTip',{surface:t(`vizSurf_${target}`)})}</p>{tool!=='corners'&&<button onClick={()=>{setTool('corners');setCorners([]);setCornerNote(null);setStage('area');}}>{t('vizUseCorners')}</button>}</div>}
      <div className="viz-tools" role="group" aria-label={t('vizAreaTools')}>
       {(['brush','erase','corners'] as const).map(id=><button key={id} aria-pressed={tool===id} onClick={()=>{setTool(id);setCorners([]);setCornerNote(null);setStage('area');}}>{t(id==='brush'?'vizBrush':id==='erase'?'vizEraser':'vizCorners')}</button>)}
       {(roomAi||testAi)&&<button aria-pressed={tool==='ai-tap'} onClick={()=>(testAi?withTestAccess:withConsent)(()=>{setTool('ai-tap');setCorners([]);setCornerNote(null);setStage('area');setTapNote(null);})}>{t('roomAiTap')}</button>}
@@ -550,11 +565,8 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
      <details className="viz-tips"><summary>{t('vizTips')}</summary><p>{t('vizZoomHelp')}</p></details>
     </section>}
     {photo&&step==='material'&&<section className="viz-section" aria-label={t('vizStepMaterial')}>
-     <p className="viz-subhead" id="viz-surface-ask">{t('vizSurfaceAsk')}</p>
-     <div className="viz-surfaces" role="group" aria-labelledby="viz-surface-ask" data-testid="viz-surfaces">
-      {TARGETS.map(id=><button key={id} type="button" aria-pressed={target===id} onClick={()=>pickSurface(id)}>{t(`vizSurf_${id}`)}</button>)}
-     </div>
-     {!target&&<p className="structure-note" role="status" data-testid="viz-surface-first">{t('vizSurfaceFirst')}</p>}
+     {!target&&<div className="viz-surface-chosen" data-testid="viz-surface-first"><p role="status">{t('vizSurfaceFirst')}</p><button onClick={()=>goStep('area')}>{t('vizSurfaceGoArea')}</button></div>}
+     {target&&<div className="viz-surface-chosen" data-testid="viz-surface-chosen"><p>{t('vizSurfaceChosen',{surface:t(`vizSurf_${target}`)})}</p><button aria-label={t('vizSurfaceChangeLabel')} onClick={()=>goStep('area')}>{t('vizSurfaceChange')}</button></div>}
      {target&&<>
      <div className="viz-tools viz-kinds" role="group" aria-label={t('vizMaterialKind')}>
       {(['paint','pattern','picture'] as const).map(id=><button key={id} aria-pressed={mode===id} onClick={()=>{setMode(id);setStatus(null);}}>{t(id==='paint'?'vizModePaint':id==='pattern'?'vizModePattern':'vizModePicture')}</button>)}
@@ -572,8 +584,16 @@ export default function VisualizerView({file,locale,onClose,provider=standInSurf
       <p className="viz-subhead">{t('vizPatternFinishes')}</p>
       <div className="viz-finishes" data-testid="viz-finishes">{finishesFor(target,true).map(finishButton)}</div>
       {finishesFor(target,false).length>0&&<details className="viz-more"><summary>{t('vizMoreFinishes')}</summary><div className="viz-finishes">{finishesFor(target,false).map(finishButton)}</div></details>}
-      <label>{t('vizPatternSize')}<input type="range" min={24} max={480} step={8} value={patternSize} aria-label={t('vizPatternSize')} onChange={event=>setPatternSize(Number(event.target.value))}/></label>
+      <div className="viz-size" data-testid="viz-size">
+       <p className="viz-subhead">{t('vizSizeTitle')}</p>
+       {pattern?.id==='upload'&&<div className="viz-tools" role="group" aria-label={t('vizTileWidth')}>{TILE_WIDTHS_FT.map(ft=><button key={ft} aria-pressed={tileFt===ft} onClick={()=>{setTileFt(ft);setManualSize(null);}}>{t('vizFt',{n:ft})}</button>)}</div>}
+       <label>{t(basis?.corners?'vizAreaWidthCorners':'vizAreaWidth',{surface:t(`vizSurf_${target}`)})}<input type="text" inputMode="decimal" value={areaFt} placeholder={String(ASSUMED_WIDTH_FT[target])} aria-label={t(basis?.corners?'vizAreaWidthCorners':'vizAreaWidth',{surface:t(`vizSurf_${target}`)})} onChange={event=>{setAreaFt(event.target.value.slice(0,6));setManualSize(null);}}/></label>
+       <p className="structure-note" role="status" data-testid="viz-size-note">{areaFt.trim()&&typedFt===null?t('vizAreaWidthBad'):typedFt===null?t('vizAreaAssumed',{n:ASSUMED_WIDTH_FT[target]}):t('vizAreaGiven',{n:typedFt})}{repeatMm?` ${t(pattern?.id==='upload'?'vizOneTile':'vizOneRepeat',sizeWords(repeatMm))}`:''}{realSize?.clamped?` ${t('vizSizeClamped')}`:''}</p>
+       {target&&NEEDS_CORNERS.has(target)&&!basis?.corners&&<div className="viz-corner-tip"><p>{t('vizFlatTip')}</p><button onClick={startCorners}>{t('vizCornersNow')}</button></div>}
+      </div>
       <details className="viz-more"><summary>{t('vizMoreOptions')}</summary>
+       <label>{t('vizPatternSize')}<input type="range" min={8} max={Math.max(480,Math.ceil(patternSize))} step={1} value={Math.round(patternSize)} aria-label={t('vizPatternSize')} onChange={event=>setManualSize(Number(event.target.value))}/></label>
+       {manualSize!==null&&<button onClick={()=>setManualSize(null)}>{t('vizRealSize')}</button>}
        <label className="ai-check"><input type="checkbox" checked={turn} onChange={event=>setTurn(event.target.checked)}/>{t('vizPatternTurn')}</label>
        <label className="ai-check"><input type="checkbox" checked={grout} onChange={event=>setGrout(event.target.checked)}/>{t('vizGrout')}</label>
        {grout&&<label className="viz-colour">{t('vizGroutColour')}<input type="color" value={groutColour} aria-label={t('vizGroutColour')} onChange={event=>setGroutColour(event.target.value)}/></label>}

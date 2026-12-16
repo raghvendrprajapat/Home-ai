@@ -26,8 +26,8 @@ test('D109: two changes on top of each other; both show in the result and stay r
   await expect(view.getByTestId('viz-mask')).toBeVisible();
   // Change 1: the upper band is a wall, painted red.
   await band(page, view, 0.25);
-  await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
   await view.getByRole('button',{name:'Wall',exact:true}).click();
+  await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
   await view.getByLabel('Custom colour', { exact: true }).fill('#ff0000');
   await view.getByRole('button', { name: 'Show result', exact: true }).click();
   await expect(view.getByText('This design has 1 of 6 changes. Keep it first if you may want it later.', { exact: true })).toBeVisible();
@@ -37,8 +37,8 @@ test('D109: two changes on top of each other; both show in the result and stay r
   await expect(view.getByTestId('viz-layers')).toContainText('Now mark the next area. The changes you made stay in the photo (1 so far).');
   await expect(view.getByRole('button', { name: 'Undo area change', exact: true })).toBeDisabled();
   await band(page, view, 0.8);
-  await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
   await view.getByRole('button',{name:'Floor',exact:true}).click();
+  await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
   await view.getByRole('button', { name: 'Tiles / sunmica', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
   await view.getByRole('button', { name: 'Upload a tile, laminate or wallpaper photo', exact: true }).click();
@@ -66,16 +66,16 @@ test('D109: "Start again from the original photo" drops the earlier changes', as
   await page.locator('input.viz-file').setInputFiles({ name: 'room.png', mimeType: 'image/png', buffer: await solid(page, 600, 400, 'rgb(128,128,128)', 'image/png') });
   const view = page.getByRole('dialog', { name: 'Room photo', exact: true });
   await band(page, view, 0.25);
-  await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
   await view.getByRole('button', { name: 'Wall', exact: true }).click();
+  await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
   await view.getByLabel('Custom colour', { exact: true }).fill('#ff0000');
   await view.getByRole('button', { name: 'Show result', exact: true }).click();
   await view.getByRole('button', { name: 'Add another change on top', exact: true }).click();
   await view.getByRole('button', { name: 'Start again from the original photo', exact: true }).click();
   await expect(view.getByTestId('viz-layers')).toHaveCount(0);
   await band(page, view, 0.8);
-  await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
   await view.getByRole('button', { name: 'Wall', exact: true }).click();
+  await view.getByRole('button', { name: 'Next: choose the material', exact: true }).click();
   await view.getByLabel('Custom colour', { exact: true }).fill('#00ff00');
   await view.getByRole('button', { name: 'Show result', exact: true }).click();
   await expect(view.getByText('This design has 1 of 6 changes. Keep it first if you may want it later.', { exact: true })).toBeVisible();

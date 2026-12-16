@@ -87,9 +87,9 @@ for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['ph
   await page.screenshot({path:test.info().outputPath('zoomed-brush.png')});
 
   // 3. The result keeps the zoom; the before/after divider still works by keys and by dragging.
+  await view.getByRole('button',{name:'Wall',exact:true}).click();// D111: what the area is, on the Area step
   await view.getByRole('button',{name:'Next: choose the material',exact:true}).click();
   await expect(frame).toHaveAttribute('data-zoom','2.250');
-  await view.getByRole('button',{name:'Wall',exact:true}).click();// D110: what the area is comes first
   await view.getByRole('button',{name:'Paint - mint green',exact:true}).click();
   await view.getByRole('button',{name:'Show result',exact:true}).click();
   const result=view.getByTestId('viz-result');await expect(result).toBeAttached();

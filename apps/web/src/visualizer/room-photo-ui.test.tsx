@@ -37,9 +37,9 @@ it('a chosen photo opens the full-screen view; its keys never reach the editor a
   expect(screen.queryByRole('button',{name:'Show result'})).toBeNull();
   expect((screen.getByRole('button',{name:'Result'}) as HTMLButtonElement).disabled).toBe(true);
   expect(view.textContent).toContain('Preview only — colours and sizes from one photo are approximate.');
-  // Nothing chosen yet: Next asks for an area instead of moving on.
+  // Nothing chosen yet: Next asks what the area is first (D111) instead of moving on.
   fireEvent.click(next);
-  expect(screen.getByRole('alert').textContent).toBe('Choose an area on the photo first.');
+  expect(screen.getByRole('alert').textContent).toBe('First choose what this area is: wall, floor, ceiling…');
   expect(screen.getByRole('button',{name:'Area'}).getAttribute('aria-current')).toBe('step');
   // Ctrl+Z inside the view undoes area steps only; the editor's window shortcut (drawing Undo) never hears it.
   fireEvent.keyDown(next,{key:'z',ctrlKey:true});
@@ -47,21 +47,26 @@ it('a chosen photo opens the full-screen view; its keys never reach the editor a
   expect(editorKeys).not.toHaveBeenCalled();
   expect(screen.getByRole('button',{name:'Undo area change'}).hasAttribute('disabled')).toBe(true);
   // The material step can still be opened from its tab; Show result there asks for the area, with a way back.
+  // D111: the material step opened from its tab without a surface says to choose it on step 1, with a way back.
   fireEvent.click(screen.getByRole('button',{name:'Material'}));
   expect(screen.queryByRole('button',{name:'Undo area change'})).toBeNull();
-  // D110: what the area is comes first; the materials (and Show result) appear only after that choice.
-  expect(screen.getByRole('group',{name:'What are you changing?'})).toBeTruthy();
-  expect(screen.getByTestId('viz-surface-first').textContent).toBe('Choose one first. The materials that suit it show next.');
+  expect(screen.getByTestId('viz-surface-first').textContent).toContain('First choose what this area is (wall, floor, ceiling…) on step 1.');
   expect(screen.queryByRole('button',{name:'Paint colour'})).toBeNull();
   expect(screen.queryByRole('button',{name:'Show result'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Wall'}));
-  expect(screen.getByRole('button',{name:'Wall'}).getAttribute('aria-pressed')).toBe('true');
-  expect(screen.queryByTestId('viz-surface-first')).toBeNull();
-  // A wall starts on paint; the floor starts on tiles / sunmica.
-  expect(screen.getByRole('button',{name:'Paint colour'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:'Choose what it is'}));
+  expect(screen.getByRole('button',{name:'Area'}).getAttribute('aria-current')).toBe('step');
+  // Step 1 asks what the area is.
+  expect(screen.getByRole('group',{name:'What are you choosing?'})).toBeTruthy();
+  // A floor suggests the 4 corners; a wall does not.
   fireEvent.click(screen.getByRole('button',{name:'Floor'}));
-  expect(screen.getByRole('button',{name:'Tiles / sunmica'}).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByTestId('viz-corner-tip').textContent).toContain('Floor: tap its 4 corners');
   fireEvent.click(screen.getByRole('button',{name:'Wall'}));
+  expect(screen.queryByTestId('viz-corner-tip')).toBeNull();
+  expect(screen.getByRole('button',{name:'Wall'}).getAttribute('aria-pressed')).toBe('true');
+  // A wall starts on paint; the material step names the choice and can go back to change it.
+  fireEvent.click(screen.getByRole('button',{name:'Material'}));
+  expect(screen.getByTestId('viz-surface-chosen').textContent).toContain('Changing: Wall');
+  expect(screen.getByRole('button',{name:'Paint colour'}).getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(screen.getByRole('button',{name:'Show result'}));
   expect(screen.getByRole('alert').textContent).toBe('Choose an area on the photo first.');
   fireEvent.click(screen.getByRole('button',{name:'Choose the area'}));
