@@ -950,6 +950,13 @@ label:has(> input[type="checkbox"]) { min-height:48px; display:flex; align-items
 @media (min-width:520px) { .viz-surfaces { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 .viz-surfaces button { justify-content:center; min-height:48px; padding:4px 6px; font-size:15px; text-align:center; white-space:normal; }
 .viz-surfaces button[aria-pressed=true] { background:#34563f; color:#fff; border-color:#34563f; }
+/* D111: the chosen surface on the material step, the corner tip and the real-size block. */
+.viz-surface-chosen { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; font-weight:600; }
+.viz-surface-chosen p { margin:0; }
+.viz-corner-tip { border:1px solid #c9d8cc; background:#eef5ef; border-radius:10px; padding:8px 10px; margin:6px 0 10px; }
+.viz-corner-tip p { margin:0 0 6px; }
+.viz-size { margin:10px 0; }
+.viz-size input[type=text] { width:100%; min-height:44px; margin-top:4px; }
 .viz-target select { width:100%; min-height:44px; }
 .viz-layers { margin:10px 0; padding:10px 12px; border-radius:10px; background:#f3f7f1; border:1px solid #dbe5d8; }
 .viz-layers p { margin:0 0 6px; font-size:13px; }

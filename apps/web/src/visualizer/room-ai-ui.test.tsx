@@ -29,9 +29,9 @@ const open=async(cloud:CloudSession|null,locale:'en'|'hi'='en')=>{
 };
 /** D108: the AI preview sits in step 2 (Material); Tap to select stays a step-1 (Area) tool. */
 const step=async(name:'Material'|'Area'|'सामग्री')=>{
+ // D111: what the area is (a wall here) is chosen on step 1, before the material step.
+ if(name!=='Area'){const wall=screen.queryByRole('button',{name:name==='सामग्री'?'दीवार':'Wall'});if(wall)fireEvent.click(wall);}
  fireEvent.click(await screen.findByRole('button',{name}));
- // D110: on the material step, what the area is comes first (a wall here).
- if(name!=='Area')fireEvent.click(await screen.findByRole('button',{name:name==='सामग्री'?'दीवार':'Wall'}));
 };
 
 it('without cloud set up there are no AI controls at all',async()=>{

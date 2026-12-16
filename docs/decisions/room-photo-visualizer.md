@@ -373,3 +373,41 @@ order (no materials before a surface), the 2-per-row layout at 360 px, the defau
 per surface, that the choice is kept for "Try another material", and that it resets for "Add another change on top".
 
 **Not covered:** real phones (Low / Mid).
+
+## D111: the surface is chosen on the Area step and changes the picture (owner, 2026-12-15; Claude Code builder)
+
+**Why:** the owner found that choosing Wall, Floor or Kitchen cabinets on the Material step (D110) made no
+difference to the photo. That was true: the quick preview used only the area and the material, and the choice only
+changed which materials showed first and what the plan recorded. The owner chose "A+B": move the question to the Area
+step, and make the choice change the picture.
+
+**A: the question is on step 1.** "What are you choosing?" and the 8 buttons sit at the top of the Area step. "Next:
+choose the material" asks for it first ("First choose what this area is…"), then for the area. The Material step
+shows "Changing: Floor" with a Change button back to step 1; opened from its tab without a choice, it says to choose
+on step 1 and offers the way back. "Add another change on top" clears the choice.
+
+**B: real tile size.** `surface-choice.ts` works out one repeat's width on the photo:
+basis width (4-corner plane width, else the brushed area's width) × repeat (mm) ÷ area width (mm), clamped to what
+the engine can draw (8–2048 px; the screen says when it was clamped).
+- Area width: typed in feet (decimal point or comma, up to 200 ft). Until typed, an assumed width per surface is used
+  (wall/floor/ceiling 10 ft, wardrobe 6, cabinets 8, door 3, furniture 5, other 8), and the screen says it is a guess.
+- Repeat: for an uploaded tile / sunmica photo, the width of one tile, picked as 1, 1.5, 2 or 4 ft. It starts at 2 ft
+  for floor, ceiling and something else, 1 ft for walls, and 4 ft for wardrobe, cabinets, door and furniture
+  (sunmica sheets are 4 ft wide). For an app finish, its own recorded repeat (`uvScaleMm`: tiles 600 mm, wood 1200,
+  marble 1500, wallpaper 1200).
+- The old size slider moved under "More options" as a hand fine-tune, with "Back to real size".
+- Floor and ceiling show a tip to tap the 4 corners (a "Use 4 corners" button on step 1, "Tap the 4 corners now" on
+  step 2) so tiles follow the room's angle. Without corners, perspective is ignored and the size is right only across
+  the middle of the area; the tip says the tiles look flat.
+
+**Limits (honest):** a photo has no scale of its own, so the size is only as right as the typed width; with the
+assumed width it is a guess. Without the 4 corners, far tiles are drawn as big as near ones. The AI preview is
+unchanged (it still gets wall / floor / other).
+
+**Tests:** `surface-choice.test.ts` has hand-worked values (10 ft floor, 600 px, 2 ft tiles = 120 px) and a fast-check
+property (size ∝ repeat, ∝ 1 / area width, always within limits). A 360 px browser test taps 4 corners 360 photo px
+apart, uploads a half-red / half-blue tile and measures the result: floor at 10 ft → colour change every 36 px
+(360 × 609.6 / 3048 / 2), at 20 ft → 18 px, wall (1 ft tiles) at 10 ft → 18 px, each within ±2 px. Unit and browser
+tests now choose the surface on step 1.
+
+**Not covered:** real phones (Low / Mid); whether customers type the width.

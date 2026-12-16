@@ -13,8 +13,8 @@ test('D92 AI test mode is absent when the build flag is off',async({page})=>{
  const chooser=page.waitForEvent('filechooser');await page.getByRole('region',{name:'Room photo',exact:true}).getByRole('button',{name:'Choose room photo',exact:true}).click();
  await (await chooser).setFiles({name:'room.png',mimeType:'image/png',buffer:Buffer.from(room,'base64')});
  const view=page.getByRole('dialog',{name:'Room photo'});await expect(view.getByTestId('viz-mask')).toBeVisible();
+ await view.getByRole('button',{name:'Wall',exact:true}).click();// D111: what the area is, on the Area step
  await view.getByRole('button',{name:'Material',exact:true}).click();// D108: the AI sections sit in step 2
- await view.getByRole('button',{name:'Wall',exact:true}).click();// D110: after what the area is
  await expect(view.getByTestId('viz-ai')).toBeVisible();// the D86 account AI section (signed out) is unchanged
  await expect(view.getByTestId('viz-ai-test')).toHaveCount(0);
  await expect(view.getByText('AI test mode')).toHaveCount(0);

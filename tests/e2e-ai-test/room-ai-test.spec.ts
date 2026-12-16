@@ -76,8 +76,8 @@ async function visualizer(page:Page,api:FakeApi,viewport:{width:number;height:nu
  const chooser=page.waitForEvent('filechooser');await page.getByRole('region',{name:'Room photo',exact:true}).getByRole('button',{name:'Choose room photo',exact:true}).click();
  await (await chooser).setFiles({name:'room.png',mimeType:'image/png',buffer:await picture(page,'room')});
  const view=page.getByRole('dialog',{name:'Room photo'});await expect(view.getByTestId('viz-mask')).toBeVisible();
+ await view.getByRole('button',{name:'Wall',exact:true}).click();// D111: what the area is, on the Area step
  await view.getByRole('button',{name:'Material',exact:true}).click();
- await view.getByRole('button',{name:'Wall',exact:true}).click();// D110: what the area is comes first
  await expect(view.getByTestId('viz-ai-test')).toContainText('AI test mode');
  await view.getByRole('button',{name:'Area',exact:true}).click();
  return {view,requests};
@@ -93,8 +93,9 @@ const toMaterial=(view:Locator)=>view.getByRole('button',{name:'Next: choose the
 for(const [label,viewport] of [['desktop 1280x800',{width:1280,height:800}],['phone 412x915',{width:412,height:915}]] as const){
  test(`D92 AI test mode (${label}): code → consent → wait → AI result only inside the brushed area`,async({page})=>{
   const api=new FakeApi(await picture(page,'ai'),await picture(page,'tap')),{view,requests}=await visualizer(page,api,viewport),w=viewport.width;
-  await brushLine(page,view);await toMaterial(view);
-  await view.getByRole('button',{name:'Wall',exact:true}).click();
+  await brushLine(page,view);
+  await view.getByRole('button',{name:'Wall',exact:true}).click();// D111: what the area is, on the Area step
+  await toMaterial(view);
   await view.getByRole('button',{name:'Paint - mint green',exact:true}).click();
   // D107: the person's details: a quick-detail button, then their own words; both go to the AI as one note.
   await view.getByRole('button',{name:'+ Matte finish',exact:true}).click();
